@@ -468,6 +468,14 @@ public class MainActivity extends Activity {
             v.animate().setStartDelay(0).scaleX(has ? 1.10f : 1f).scaleY(has ? 1.10f : 1f)
                     .setDuration(160).setInterpolator(OUT).start();
             updateRailOn();
+            // The rail switches the view as soon as it is focused (hover or D-pad); no OK needed.
+            if (has && v == railApps && !appCards.isEmpty()) {
+                scrollTo(clampOffset(px(690)));
+                hideHero();
+            } else if (has && v == railHome) {
+                scrollTo(0);
+                showHero(lastFeatured);
+            }
         });
         return t;
     }
