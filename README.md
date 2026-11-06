@@ -1,5 +1,9 @@
 # Mi Box Launcher
 
+> Not affiliated with Xiaomi. Mi Box is a trademark of Xiaomi Inc.
+> All other app names and trademarks shown in the screenshots belong to
+> their respective owners.
+
 A fast, minimal home screen for the **Xiaomi Mi Box 4** (Android TV 9). Five pinned apps up front, every other app one button away, and nothing else in the way.
 
 ![Home screen](docs/screenshot-home.png)
@@ -77,3 +81,7 @@ A GitHub Actions workflow (`.github/workflows/build.yml`) builds the APK for you
 ---
 
 **بالعربي:** شاشة رئيسية خفيفة لجهاز Xiaomi Mi Box 4. خمسة تطبيقات مثبّتة في الأعلى، وزر التطبيقات في الشريط الجانبي يعرض الباقي فوراً بدون ضغط. تعمل بالريموت وبالماوس (التحديد بالتمرير والضغط للفتح).
+
+## License
+
+Released under the [MIT License](LICENSE).
