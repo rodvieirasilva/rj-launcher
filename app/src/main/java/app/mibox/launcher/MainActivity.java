@@ -330,11 +330,12 @@ public class MainActivity extends Activity {
 
         // Shelf 1: Featured
         shelf1 = new ShelfLayout(this);
-        place(shelf1, 112, 448, px(4 * 262), px(138));
+        place(shelf1, 150, 448, px(4 * 262), px(138));
         for (int i = 0; i < 4; i++) {
             Card c = new Card(px(246), px(138), 12, 72, 15, 1, i, i == OTHER);
             featured[i] = c;
             c.x = i * px(262);
+            if (i == 0 && Build.VERSION.SDK_INT >= 26) c.root.setFocusedByDefault(true);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(c.w, c.h);
             lp.leftMargin = i * px(262);
             shelf1.addView(c.root, lp);
@@ -355,9 +356,9 @@ public class MainActivity extends Activity {
         cntLp.leftMargin = px(12);
         count2.setPadding(0, 0, 0, px(2));
         labelRow.addView(count2, cntLp);
-        place(labelRow, 112, 738, WRAP, WRAP);
+        place(labelRow, 150, 738, WRAP, WRAP);
         shelf2 = new ShelfLayout(this);
-        place(shelf2, 112, 782, px(COLS * 176), px(2 * 106));
+        place(shelf2, 150, 782, px(COLS * 176), px(2 * 106));
 
         buildRail();
         buildHeader();
@@ -368,8 +369,8 @@ public class MainActivity extends Activity {
         heroTitle.setTypeface(Typeface.DEFAULT_BOLD);
         heroTitle.setLetterSpacing(-0.04f);
         heroTitle.setIncludeFontPadding(false);
-        heroTitle.setMaxWidth(px(640));
-        place(heroTitle, 112, 186, WRAP, WRAP);
+        heroTitle.setMaxWidth(px(590));
+        place(heroTitle, 150, 186, WRAP, WRAP);
 
         art = new FrameLayout(this);
         art.setBackground(rect(RAISED, 16, 0, 0));
@@ -391,21 +392,21 @@ public class MainActivity extends Activity {
         art.addView(artMono, new FrameLayout.LayoutParams(MATCH, MATCH));
         artGlyph = new Glyph(this, Glyph.GRID, ON_TEXT);
         art.addView(artGlyph, new FrameLayout.LayoutParams(px(96), px(96), Gravity.CENTER));
-        place(art, 789, 96, px(448), px(252));
+        place(art, 770, 96, px(448), px(252));
 
         heroViews = new View[]{heroTitle, art};
     }
 
     private void buildRail() {
         railBox = new FrameLayout(this);
-        root.addView(railBox, new FrameLayout.LayoutParams(px(72), MATCH));
+        root.addView(railBox, new FrameLayout.LayoutParams(px(104), MATCH));
         GradientDrawable rb = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[]{0xEB050506, 0x99050506});
         railBox.setBackground(rb);
         View edge = new View(this);
         edge.setBackgroundColor(HAIR);
         FrameLayout.LayoutParams elp = new FrameLayout.LayoutParams(1, MATCH);
-        elp.leftMargin = px(72) - 1;
+        elp.leftMargin = px(104) - 1;
         root.addView(edge, elp);
 
         railHomeGlyph = new Glyph(this, Glyph.HOME, MUTED);
@@ -439,7 +440,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 26) t.setDefaultFocusHighlightEnabled(false);
         t.addView(glyph, new FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(px(40), px(40));
-        lp.leftMargin = px(16);
+        lp.leftMargin = px(40);
         lp.topMargin = px(topDp);
         root.addView(t, lp);
         final View rr = new View(this);
@@ -552,7 +553,7 @@ public class MainActivity extends Activity {
         headerBox.setClipChildren(false);
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP | Gravity.RIGHT);
-        lp.rightMargin = px(43);
+        lp.rightMargin = px(62);
         lp.topMargin = px(28);
         root.addView(headerBox, lp);
     }
@@ -748,7 +749,7 @@ public class MainActivity extends Activity {
             v.setNextFocusLeftId(c > 0 ? appCards.get(i - 1).root.getId() : railApps.getId());
             v.setNextFocusRightId(c < COLS - 1 && i + 1 < n ? appCards.get(i + 1).root.getId() : v.getId());
             v.setNextFocusUpId(r > 0 ? appCards.get(i - COLS).root.getId()
-                    : featured[Math.min(c, 3)].root.getId());
+                    : featured[Math.min(c, 2)].root.getId());
             int down = i + COLS < n ? i + COLS : ((n - 1) / COLS > r ? n - 1 : i);
             v.setNextFocusDownId(appCards.get(down).root.getId());
         }
@@ -788,11 +789,19 @@ public class MainActivity extends Activity {
         if (newF == null) return;
         if (newF.getTag() instanceof Card) {
             Card c = (Card) newF.getTag();
-            newF.animate().cancel();
-            newF.setAlpha(1f);
-            newF.setTranslationY(0f);
+            if (!coldStarting) {
+                newF.animate().cancel();
+                newF.setAlpha(1f);
+                newF.setTranslationY(0f);
+            }
             newF.animate().setStartDelay(0).scaleX(FOCUS_SCALE).scaleY(FOCUS_SCALE).setDuration(260)
                     .setInterpolator(OUT).start();
+            if (c.shelf == 1 && c.idx == OTHER && !appCards.isEmpty()) {
+                // "More" opens the app list as soon as it is focused.
+                hideRing(ring1);
+                focusApp(lastApp);
+                return;
+            }
             if (c.shelf == 1) {
                 lastFeatured = c.idx;
                 shelf1.setFocusedChild(shelf1.indexOfChild(newF));
@@ -1011,10 +1020,8 @@ public class MainActivity extends Activity {
             v.animate().setStartDelay(200 + i * 40).alpha(1f).translationY(0f).setDuration(540)
                     .setInterpolator(OUT).start();
         }
-        handler.postDelayed(() -> {
-            coldStarting = false;
-            featured[0].root.requestFocus();
-        }, 950);
+        root.post(() -> featured[0].root.requestFocus());
+        handler.postDelayed(() -> coldStarting = false, 950);
     }
 
     // ---------------------------------------------------------------- helpers
