@@ -330,7 +330,7 @@ public class MainActivity extends Activity {
         page = new FrameLayout(this);
         page.setClipChildren(false);
         page.setClipToPadding(false);
-        viewport.addView(page, new FrameLayout.LayoutParams(MATCH, px(662 + 2 * 106 + 24)));
+        viewport.addView(page, new FrameLayout.LayoutParams(MATCH, px(662 + 2 * 106 + 40)));
 
         buildHero();
 
@@ -353,10 +353,16 @@ public class MainActivity extends Activity {
 
         // Shelf 2: All apps
         label2 = label(R.string.shelf_all, 20, MUTED, true, -0.02f);
-        place(label2, 112, 626, WRAP, WRAP);
         count2 = text("", 16, MUTED, false);
         count2.setIncludeFontPadding(false);
-        place(count2, 250, 630, WRAP, WRAP);
+        LinearLayout labelRow = new LinearLayout(this);
+        labelRow.setGravity(Gravity.BOTTOM);
+        labelRow.addView(label2, new LinearLayout.LayoutParams(WRAP, WRAP));
+        LinearLayout.LayoutParams cntLp = new LinearLayout.LayoutParams(WRAP, WRAP);
+        cntLp.leftMargin = px(12);
+        count2.setPadding(0, 0, 0, px(2));
+        labelRow.addView(count2, cntLp);
+        place(labelRow, 112, 626, WRAP, WRAP);
         shelf2 = new ShelfLayout(this);
         place(shelf2, 112, 662, px(COLS * 176), px(2 * 106));
 
@@ -416,7 +422,8 @@ public class MainActivity extends Activity {
         // x set after primary is measured (see bindHero)
 
         art = new FrameLayout(this);
-        art.setBackground(rect(RAISED, 16, 1, HAIR));
+        art.setBackground(rect(RAISED, 16, 0, 0));
+        art.setForeground(rect(0x00000000, 16, 1, HAIR));
         roundClip(art, px(16));
         artWash = new View(this);
         art.addView(artWash, new FrameLayout.LayoutParams(MATCH, MATCH));
@@ -493,7 +500,25 @@ public class MainActivity extends Activity {
         lp.leftMargin = px(16);
         lp.topMargin = px(topDp);
         root.addView(t, lp);
+        final View rr = new View(this);
+        GradientDrawable r0 = ringLayer(12, 0x262F6BFF, 33);
+        GradientDrawable r1 = ringLayer(10, 0x4D2F6BFF, 27);
+        GradientDrawable r2 = ringLayer(4, RING, 21);
+        GradientDrawable r3 = ringLayer(1, 0x66C9DAFF, 17);
+        LayerDrawable rd = new LayerDrawable(new Drawable[]{r0, r1, r2, r3});
+        rd.setLayerInset(1, Math.round(6 * u), Math.round(6 * u), Math.round(6 * u), Math.round(6 * u));
+        rd.setLayerInset(2, Math.round(12 * u), Math.round(12 * u), Math.round(12 * u), Math.round(12 * u));
+        rd.setLayerInset(3, Math.round(16 * u), Math.round(16 * u), Math.round(16 * u), Math.round(16 * u));
+        rr.setBackground(rd);
+        rr.setAlpha(0f);
+        int rs = Math.round(96 * u);
+        FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(rs, rs);
+        rlp.leftMargin = lp.leftMargin + px(20) - rs / 2;
+        rlp.topMargin = lp.topMargin + px(20) - rs / 2;
+        root.addView(rr, rlp);
         t.setOnFocusChangeListener((v, has) -> {
+            rr.animate().cancel();
+            rr.animate().setStartDelay(0).alpha(has ? 1f : 0f).setDuration(has ? 160 : 120).start();
             v.animate().cancel();
             v.animate().setStartDelay(0).scaleX(has ? 1.10f : 1f).scaleY(has ? 1.10f : 1f)
                     .setDuration(160).setInterpolator(OUT).start();
@@ -512,10 +537,7 @@ public class MainActivity extends Activity {
         boolean focused = tile.hasFocus();
         GradientDrawable d = new GradientDrawable();
         d.setCornerRadius(px(11));
-        if (focused) {
-            d.setColor(on ? ON_FILL : GLASS);
-            d.setStroke(Math.max(2, Math.round(4 * u)), RING);
-        } else if (on) {
+        if (on) {
             d.setColor(ON_FILL);
             d.setStroke(1, ON_EDGE);
         } else {
@@ -532,7 +554,7 @@ public class MainActivity extends Activity {
         FrameLayout mark = new FrameLayout(this);
         mark.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{0xFF8FB2FF, BLUE, 0xFF1D4ED8}) {{ setCornerRadius(px(7)); }});
-        mark.addView(new Glyph(this, Glyph.PLAY, 0xFFFFFFFF), new FrameLayout.LayoutParams(px(12), px(12), Gravity.CENTER));
+        mark.addView(new Glyph(this, Glyph.PLAY, 0xFFFFFFFF), new FrameLayout.LayoutParams(px(10), px(10), Gravity.CENTER));
         headerBox.addView(mark, new LinearLayout.LayoutParams(px(24), px(24)));
 
         TextView brand = text(getString(R.string.header_title), 20, INK, false);
@@ -589,7 +611,8 @@ public class MainActivity extends Activity {
             root.setTag(this);
             if (Build.VERSION.SDK_INT >= 26) root.setDefaultFocusHighlightEnabled(false);
             root.setClipChildren(true);
-            root.setBackground(rect(isOther ? SURFACE : RAISED, radiusDp, 1, HAIR));
+            root.setBackground(rect(isOther ? SURFACE : RAISED, radiusDp, 0, 0));
+            root.setForeground(rect(0x00000000, radiusDp, 1, isOther ? 0x2EFFFFFF : HAIR));
             roundClip(root, px(radiusDp));
 
             wash = new View(MainActivity.this);
@@ -630,6 +653,7 @@ public class MainActivity extends Activity {
             label = text("", labelDp, INK, false);
             label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             label.setIncludeFontPadding(false);
+            label.setGravity(Gravity.LEFT);
             FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM);
             llp.leftMargin = px(12);
             llp.rightMargin = px(12);
@@ -646,7 +670,7 @@ public class MainActivity extends Activity {
             if (e == null) {
                 label.setText(pin != null ? pin.label : "");
                 label.setTextColor(MUTED);
-                root.setBackground(rect(pin != null ? pin.tint : RAISED, 12, 1, HAIR));
+                root.setBackground(rect(pin != null ? pin.tint : RAISED, 12, 0, 0));
                 wash.setBackground(null);
                 if (pin != null) {
                     mono.setText(pin.monogram);
@@ -658,7 +682,7 @@ public class MainActivity extends Activity {
             label.setTextColor(INK);
             Drawable b = useBanner ? loadBanner(e, pm) : null;
             if (b != null) {
-                root.setBackground(rect(RAISED, 12, 1, HAIR));
+                root.setBackground(rect(RAISED, 12, 0, 0));
                 wash.setBackground(null);
                 banner.setImageDrawable(b);
                 banner.setVisibility(View.VISIBLE);
@@ -666,7 +690,7 @@ public class MainActivity extends Activity {
             }
             Drawable ic = e.info.loadIcon(pm);
             int dom = dominantColor(ic, BLUE);
-            root.setBackground(rect(blend(dom, RAISED, 0.22f), 12, 1, HAIR));
+            root.setBackground(rect(blend(dom, RAISED, 0.22f), 12, 0, 0));
             wash.setBackground(radial(dom, 0.5f, 0.35f, w * 0.75f));
             icon.setImageDrawable(e.info.loadIcon(pm));
             iconBox.setVisibility(View.VISIBLE);
@@ -806,7 +830,7 @@ public class MainActivity extends Activity {
                 hideRing(ring1);
                 showRing(ring2, c);
                 int row = c.idx / COLS;
-                scrollTo(row <= 4 ? px(592) : px(592 + (row - 4) * 106));
+                scrollTo(clampOffset(row <= 4 ? px(570) : px(570 + (row - 4) * 106)));
                 hideHero();
             }
         } else {
@@ -879,6 +903,13 @@ public class MainActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- page scroll + hero
+
+    /** Never scroll past the end of the page (few apps would leave a bare grid below them). */
+    private int clampOffset(int target) {
+        int viewportH = root.getHeight() > 0 ? root.getHeight() : px(720);
+        int maxOff = Math.max(0, page.getLayoutParams().height - viewportH);
+        return Math.min(target, maxOff);
+    }
 
     private void scrollTo(int offsetPx) {
         if (offsetPx == curOffset && (page.getTranslationY() == -offsetPx || offsetPx != 0)) {
@@ -958,13 +989,15 @@ public class MainActivity extends Activity {
             btnPrimaryLabel.setText(R.string.btn_show_all);
             btnPrimary.setAlpha(1f);
             btnSecondary.setVisibility(View.GONE);
-            art.setBackground(rect(SURFACE, 16, 1, HAIR));
+            art.setBackground(rect(SURFACE, 16, 0, 0));
+            art.setForeground(rect(0x00000000, 16, 1, 0x2EFFFFFF));
             artWash.setBackground(radial(BLUE, 0.5f, 0.5f, px(260)));
             artGlyph.setVisibility(View.VISIBLE);
             return;
         }
         Pins.Pin pin = Pins.ALL[idx];
         AppEntry e = pinned[idx];
+        art.setForeground(rect(0x00000000, 16, 1, HAIR));
         heroEyebrow.setText(R.string.eyebrow_featured);
         heroTitle.setText(pin.label);
         btnSecondary.setVisibility(View.VISIBLE);
@@ -972,7 +1005,7 @@ public class MainActivity extends Activity {
             heroSub.setText(R.string.hint_missing);
             btnPrimaryLabel.setText(R.string.btn_missing);
             btnPrimary.setAlpha(0.5f);
-            art.setBackground(rect(pin.tint, 16, 1, HAIR));
+            art.setBackground(rect(pin.tint, 16, 0, 0));
             artMono.setText(pin.monogram);
             artMono.setVisibility(View.VISIBLE);
             return;
@@ -982,12 +1015,12 @@ public class MainActivity extends Activity {
         btnPrimary.setAlpha(1f);
         Drawable b = loadBanner(e, pm);
         if (b != null) {
-            art.setBackground(rect(RAISED, 16, 1, HAIR));
+            art.setBackground(rect(RAISED, 16, 0, 0));
             artImg.setImageDrawable(b);
             artImg.setVisibility(View.VISIBLE);
         } else {
             int dom = dominantColor(e.info.loadIcon(pm), BLUE);
-            art.setBackground(rect(blend(dom, RAISED, 0.22f), 16, 1, HAIR));
+            art.setBackground(rect(blend(dom, RAISED, 0.22f), 16, 0, 0));
             artWash.setBackground(radial(dom, 0.5f, 0.4f, px(260)));
             artIcon.setImageDrawable(e.info.loadIcon(pm));
             artIconBox.setVisibility(View.VISIBLE);
