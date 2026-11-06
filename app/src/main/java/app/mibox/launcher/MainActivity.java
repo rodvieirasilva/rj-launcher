@@ -33,6 +33,7 @@ import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
@@ -436,6 +437,7 @@ public class MainActivity extends Activity {
         t.setFocusable(true);
         t.setClickable(true);
         t.setId(View.generateViewId());
+        hoverFocus(t);
         t.setContentDescription(getString(desc));
         if (Build.VERSION.SDK_INT >= 26) t.setDefaultFocusHighlightEnabled(false);
         t.addView(glyph, new FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER));
@@ -466,6 +468,8 @@ public class MainActivity extends Activity {
             v.animate().setStartDelay(0).scaleX(has ? 1.10f : 1f).scaleY(has ? 1.10f : 1f)
                     .setDuration(160).setInterpolator(OUT).start();
             updateRailOn();
+            if (has && v == railHome && curOffset != 0) focusFeatured(lastFeatured);
+            if (has && v == railApps && curOffset == 0 && !appCards.isEmpty()) focusApp(lastApp);
         });
         return t;
     }
@@ -527,6 +531,7 @@ public class MainActivity extends Activity {
 
         gearBtn = new FrameLayout(this);
         gearBtn.setId(View.generateViewId());
+        hoverFocus(gearBtn);
         gearBtn.setFocusable(true);
         gearBtn.setClickable(true);
         gearBtn.setContentDescription(getString(R.string.settings));
@@ -586,6 +591,7 @@ public class MainActivity extends Activity {
             root.setClickable(true);
             root.setId(View.generateViewId());
             root.setTag(this);
+            hoverFocus(root);
             if (Build.VERSION.SDK_INT >= 26) root.setDefaultFocusHighlightEnabled(false);
             root.setClipChildren(true);
             root.setBackground(rect(isOther ? SURFACE : RAISED, radiusDp, 0, 0));
@@ -765,6 +771,18 @@ public class MainActivity extends Activity {
         railApps.setNextFocusUpId(railHome.getId());
         railApps.setNextFocusDownId(railApps.getId());
         railApps.setNextFocusRightId(n > 0 ? appCards.get(0).root.getId() : featured[0].root.getId());
+    }
+
+    /** Pointer hover moves the selection, same as D-pad focus (no click needed). */
+    private static void hoverFocus(View v) {
+        v.setFocusableInTouchMode(true);
+        v.setOnHoverListener((view, ev) -> {
+            int a = ev.getActionMasked();
+            if ((a == MotionEvent.ACTION_HOVER_ENTER || a == MotionEvent.ACTION_HOVER_MOVE) && !view.hasFocus()) {
+                view.requestFocus();
+            }
+            return false;
+        });
     }
 
     private void focusFeatured(final int i) {
