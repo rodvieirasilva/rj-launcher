@@ -11,4 +11,6 @@
     <string name="sheet_hint">OK للفتح · Back للإغلاق</string>
     <string name="not_installed">التطبيق غير مثبّت</string>
     <string name="launch_failed">تعذّر فتح التطبيق</string>
+    <string name="settings">الإعدادات</string>
+    <string name="settings_failed">تعذّر فتح الإعدادات</string>
 </resources>

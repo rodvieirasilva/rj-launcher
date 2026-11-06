@@ -1,6 +1,8 @@
 package app.mibox.launcher;
 
 import android.animation.AnimatorSet;
+import android.animation.ArgbEvaluator;
+import android.animation.ValueAnimator;
 import android.animation.ObjectAnimator;
 import android.app.Activity;
 import android.content.BroadcastReceiver;
@@ -10,7 +12,11 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.provider.Settings;
+import android.view.KeyEvent;
+import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -53,14 +59,19 @@ import java.util.List;
 public class MainActivity extends Activity {
 
     // Palette
-    private static final int BG = 0xFF101318;
-    private static final int SURFACE = 0xFF1C212A;
-    private static final int SURFACE2 = 0xFF262C37;
-    private static final int LINE = 0xFF3A4250;
+    private static final int BG = 0xFF0A0F1F;
+    private static final int BG_MID = 0xFF111A36;
+    private static final int BG_END = 0xFF1B1238;
+    private static final int GLOW_DEFAULT = 0xFF4C6FFF;
+    private static final int SURFACE = 0xFF182036;
+    private static final int SURFACE2 = 0xFF222B47;
+    private static final int LINE = 0xFF36425F;
     private static final int MUTED = 0xFFA3ACB9;
     private static final int TEXT = 0xFFF2F4F7;
+    private static final int MUTED_LIGHT = 0xFFD5DBE6;
     private static final int ACCENT = 0xFFF5B93E;
-    private static final int DOCK_BG = 0xFF171B22;
+    private static final int DOCK_BG = 0xB3101626;
+    private static final int GLASS_EDGE = 0x1FFFFFFF;
     private static final int TRANSPARENT = 0x00000000;
 
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
@@ -80,11 +91,14 @@ public class MainActivity extends Activity {
     private static final float SHEET_H = 400f;
     private static final int OTHER = 3;
 
-    private static final int[] TINTS = {0xFF2B1517, 0xFF2A2112, 0xFF1A1F2E, 0xFF262C37};
 
     private float s = 1f;
 
     private FrameLayout root;
+    private View glow;
+    private GradientDrawable glowDrawable;
+    private ValueAnimator glowAnim;
+    private int glowColor = GLOW_DEFAULT;
     private LinearLayout hero;
     private LinearLayout heroText;
     private TextView heroTitle;
@@ -95,6 +109,7 @@ public class MainActivity extends Activity {
     private GridGlyph bannerGlyph;
     private LinearLayout nav;
     private View pill;
+    private FrameLayout gearBtn;
     private View scrim;
     private LinearLayout sheet;
     private GridView grid;
@@ -180,6 +195,33 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (!sheetOpen && (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_SETTINGS)) {
+            openSettings();
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    private void openSettings() {
+        Intent[] attempts = {
+                new Intent(Settings.ACTION_SETTINGS),
+                new Intent().setComponent(new ComponentName("com.android.tv.settings",
+                        "com.android.tv.settings.MainSettings")),
+        };
+        for (Intent i : attempts) {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                startActivity(i);
+                return;
+            } catch (Exception ignored) {
+                // try the next one
+            }
+        }
+        Toast.makeText(this, R.string.settings_failed, Toast.LENGTH_SHORT).show();
+    }
+
     // ---------------------------------------------------------------- data
 
     private void reload() {
@@ -208,7 +250,7 @@ public class MainActivity extends Activity {
             if (!isPinned) others.add(e);
         }
 
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i <= OTHER; i++) {
             bindTile(i);
         }
         if (adapter != null) adapter.notifyDataSetChanged();
@@ -244,18 +286,32 @@ public class MainActivity extends Activity {
 
     private void buildUi() {
         root = new FrameLayout(this);
-        root.setBackgroundColor(BG);
+        GradientDrawable bgGradient = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{BG, BG_MID, BG_END});
+        root.setBackground(bgGradient);
         root.setClipChildren(false);
+
+        // Soft colour glow behind the hero; its colour follows the focused app.
+        glow = new View(this);
+        glowDrawable = new GradientDrawable();
+        glowDrawable.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        glowDrawable.setGradientRadius(px(620));
+        glowDrawable.setGradientCenter(0.72f, 0.22f);
+        glowDrawable.setColors(new int[]{withAlpha(GLOW_DEFAULT, 0x70), withAlpha(GLOW_DEFAULT, 0x00)});
+        glow.setBackground(glowDrawable);
+        root.addView(glow, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setClipChildren(false);
+        column.setClipToPadding(false);
         column.setPadding(px(48), px(32), px(48), px(28));
         root.addView(column, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         // Header
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setClipChildren(false);
         header.addView(text(getString(R.string.header_title), 18, MUTED, true),
                 new LinearLayout.LayoutParams(0, WRAP, 1f));
         TextClock clock = new TextClock(this);
@@ -264,12 +320,37 @@ public class MainActivity extends Activity {
         clock.setTextColor(MUTED);
         clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(18));
         header.addView(clock, new LinearLayout.LayoutParams(WRAP, WRAP));
-        column.addView(header, new LinearLayout.LayoutParams(MATCH, px(28)));
+
+        gearBtn = new FrameLayout(this);
+        gearBtn.setFocusable(true);
+        gearBtn.setClickable(true);
+        gearBtn.setContentDescription(getString(R.string.settings));
+        if (Build.VERSION.SDK_INT >= 26) gearBtn.setDefaultFocusHighlightEnabled(false);
+        gearBtn.setBackground(gearBackground(false));
+        gearBtn.addView(new GearGlyph(this), new FrameLayout.LayoutParams(px(24), px(24), Gravity.CENTER));
+        gearBtn.setOnClickListener(v -> openSettings());
+        gearBtn.setOnFocusChangeListener((v, hasFocus) -> {
+            gearBtn.setBackground(gearBackground(hasFocus));
+            v.animate().cancel();
+            v.animate().scaleX(hasFocus ? 1.15f : 1f).scaleY(hasFocus ? 1.15f : 1f)
+                    .setDuration(250).setInterpolator(SPRING).start();
+        });
+        gearBtn.setOnKeyListener((v, keyCode, event) -> {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                tiles[Math.max(curIdx, 0)].root.requestFocus();
+                return true;
+            }
+            return false;
+        });
+        LinearLayout.LayoutParams gearLp = new LinearLayout.LayoutParams(px(40), px(40));
+        gearLp.leftMargin = px(16);
+        header.addView(gearBtn, gearLp);
+        column.addView(header, new LinearLayout.LayoutParams(MATCH, px(40)));
 
         // Hero
         hero = new LinearLayout(this);
         hero.setGravity(Gravity.CENTER_VERTICAL);
-        hero.setBackground(rect(SURFACE, 28, 0, 0, false));
+        hero.setBackground(rect(0xB3182036, 28, 1, GLASS_EDGE, false));
         hero.setPadding(px(48), px(24), px(48), px(24));
 
         LinearLayout left = new LinearLayout(this);
@@ -330,7 +411,7 @@ public class MainActivity extends Activity {
         FrameLayout dock = new FrameLayout(this);
         dock.setClipChildren(false);
         dock.setClipToPadding(false); // let the scaled focused tile and ring draw past the padding box
-        dock.setBackground(rect(DOCK_BG, 28, 0, 0, false));
+        dock.setBackground(rect(DOCK_BG, 28, 1, GLASS_EDGE, false));
         dock.setPadding(px(28), px(24), px(28), px(24));
 
         LinearLayout row = new LinearLayout(this);
@@ -345,6 +426,13 @@ public class MainActivity extends Activity {
                 if (hasFocus && !sheetOpen) applyFocus(idx, true);
             });
             tiles[i].root.setOnClickListener(v -> onTileClick(idx));
+            tiles[i].root.setOnKeyListener((v, keyCode, event) -> {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                    gearBtn.requestFocus();
+                    return true;
+                }
+                return false;
+            });
         }
         dock.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
 
@@ -365,7 +453,7 @@ public class MainActivity extends Activity {
 
         // Scrim
         scrim = new View(this);
-        scrim.setBackgroundColor(BG);
+        scrim.setBackgroundColor(0xE60A0F1F);
         scrim.setAlpha(0f);
         scrim.setVisibility(View.GONE);
         root.addView(scrim, new FrameLayout.LayoutParams(MATCH, MATCH));
@@ -564,7 +652,13 @@ public class MainActivity extends Activity {
     }
 
     private void bindHero(int idx) {
-        bannerBox.setBackground(rect(TINTS[idx], 20, 0, 0, false));
+        int accent = GLOW_DEFAULT;
+        AppEntry app = idx < OTHER ? pinned[idx] : null;
+        if (app != null) {
+            accent = dominantColor(app.info.loadIcon(getPackageManager()), GLOW_DEFAULT);
+        }
+        bannerBox.setBackground(rect(blend(accent, 0xFF0E1322, 0.30f), 20, 0, 0, false));
+        setGlow(accent);
         if (idx == OTHER) {
             heroTitle.setText("Other");
             heroHint.setText(R.string.hint_other);
@@ -604,6 +698,7 @@ public class MainActivity extends Activity {
         if (sheetOpen) return;
         sheetOpen = true;
         nav.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        gearBtn.setFocusable(false);
 
         scrim.setVisibility(View.VISIBLE);
         scrim.animate().cancel();
@@ -627,6 +722,7 @@ public class MainActivity extends Activity {
     private void closeSheet() {
         if (!sheetOpen) return;
         sheetOpen = false;
+        gearBtn.setFocusable(true);
 
         sheet.animate().cancel();
         sheet.animate().translationY(px(SHEET_H) * 1.05f).setDuration(400).setInterpolator(SMOOTH)
@@ -743,6 +839,63 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    private static int withAlpha(int color, int alpha) {
+        return (color & 0x00FFFFFF) | (alpha << 24);
+    }
+
+    private static int blend(int top, int bottom, float amount) {
+        return (Integer) new ArgbEvaluator().evaluate(amount, bottom, top);
+    }
+
+    private void setGlow(int color) {
+        if (glowAnim != null) glowAnim.end(); // jump to its final colour, never freeze mid-way
+        if (color == glowColor) return;
+        final int from = glowColor;
+        final int to = color;
+        glowColor = color;
+        glowAnim = ValueAnimator.ofFloat(0f, 1f);
+        glowAnim.setDuration(500);
+        glowAnim.addUpdateListener(a -> {
+            int c = blend(to, from, (float) a.getAnimatedValue());
+            glowDrawable.setColors(new int[]{withAlpha(c, 0x70), withAlpha(c, 0x00)});
+        });
+        glowAnim.start();
+    }
+
+    /** Average colour of the saturated pixels of an icon, lifted to a usable glow brightness. */
+    private static int dominantColor(Drawable d, int fallback) {
+        if (d == null) return fallback;
+        try {
+            Bitmap bmp = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            d.setBounds(0, 0, 24, 24);
+            d.draw(c);
+            float r = 0, g = 0, b = 0, w = 0;
+            float[] hsv = new float[3];
+            for (int y = 0; y < 24; y++) {
+                for (int x = 0; x < 24; x++) {
+                    int p = bmp.getPixel(x, y);
+                    float a = Color.alpha(p) / 255f;
+                    Color.colorToHSV(p, hsv);
+                    float weight = a * hsv[1] * hsv[2];
+                    r += Color.red(p) * weight;
+                    g += Color.green(p) * weight;
+                    b += Color.blue(p) * weight;
+                    w += weight;
+                }
+            }
+            bmp.recycle();
+            if (w < 8f) return fallback; // black/white/grey icon: no real colour
+            int avg = Color.rgb(Math.round(r / w), Math.round(g / w), Math.round(b / w));
+            Color.colorToHSV(avg, hsv);
+            hsv[1] = Math.max(hsv[1], 0.55f);
+            hsv[2] = Math.max(0.65f, Math.min(hsv[2], 0.95f));
+            return Color.HSVToColor(hsv);
+        } catch (RuntimeException e) {
+            return fallback;
+        }
+    }
+
     private GradientDrawable rect(int fill, float radius, int strokeWidth, int strokeColor, boolean dashed) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(fill);
@@ -757,12 +910,48 @@ public class MainActivity extends Activity {
         return d;
     }
 
+    private GradientDrawable gearBackground(boolean focused) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(focused ? 0x33FFFFFF : 0x14FFFFFF);
+        d.setStroke(px(focused ? 3 : 1), focused ? ACCENT : GLASS_EDGE);
+        return d;
+    }
+
     private GradientDrawable ringDrawable(float radius, int strokeWidth) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(TRANSPARENT);
         d.setCornerRadius(px(radius));
         d.setStroke(px(strokeWidth), ACCENT);
         return d;
+    }
+
+    /** Settings gear: ring with eight teeth. */
+    private static final class GearGlyph extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF tooth = new RectF();
+
+        GearGlyph(Context context) {
+            super(context);
+            paint.setColor(MUTED_LIGHT);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float u = getWidth() / 24f;
+            float c = 12f * u;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(3.2f * u);
+            canvas.drawCircle(c, c, 6f * u, paint);
+            paint.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 8; i++) {
+                canvas.save();
+                canvas.rotate(i * 45f, c, c);
+                tooth.set(c - 1.8f * u, 0.5f * u, c + 1.8f * u, 5f * u);
+                canvas.drawRoundRect(tooth, 0.8f * u, 0.8f * u, paint);
+                canvas.restore();
+            }
+        }
     }
 
     /** Four rounded squares: the "all apps" glyph. */
