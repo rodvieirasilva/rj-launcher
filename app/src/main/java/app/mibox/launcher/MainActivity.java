@@ -329,6 +329,7 @@ public class MainActivity extends Activity {
 
         FrameLayout dock = new FrameLayout(this);
         dock.setClipChildren(false);
+        dock.setClipToPadding(false); // let the scaled focused tile and ring draw past the padding box
         dock.setBackground(rect(DOCK_BG, 28, 0, 0, false));
         dock.setPadding(px(28), px(24), px(28), px(24));
 
@@ -513,6 +514,7 @@ public class MainActivity extends Activity {
             float scale = (i == idx) ? 1.12f : (Math.abs(i - idx) == 1 ? 1.04f : 1f);
             float ringAlpha = (i == idx) ? 1f : 0f;
             Tile t = tiles[i];
+            t.root.setTranslationZ(i == idx ? 1f : 0f); // draw the focused tile above its neighbours
             if (animate) {
                 t.root.animate().cancel();
                 t.root.animate().scaleX(scale).scaleY(scale).setDuration(400).setInterpolator(SPRING).start();
