@@ -3,7 +3,7 @@ package app.mibox.launcher;
 import java.util.List;
 
 /**
- * The three fixed tiles of the dock, in order. The 4th tile ("Other") is built in.
+ * The fixed tiles of the Featured row, in order. All other apps live in the Apps section of the rail.
  *
  * To change a tile, edit the arrays below. Matching order: exact package name, then exact label,
  * then label substring. Find package names on the box with:
@@ -43,6 +43,14 @@ final class Pins {
         new Pin("YouTube Music", "YM", 0xFF1A1F2E,
             new String[]{"com.google.android.youtube.tvmusic"},
             new String[]{"YouTube Music"},
+            new String[]{}),
+        new Pin("SHAHID", "SH", 0xFF0F2A24,
+            new String[]{"net.mbc.shahidTV"},
+            new String[]{"SHAHID", "Shahid"},
+            new String[]{}),
+        new Pin("Netflix", "N", 0xFF2B1517,
+            new String[]{"com.netflix.ninja"},
+            new String[]{"Netflix"},
             new String[]{}),
     };
 

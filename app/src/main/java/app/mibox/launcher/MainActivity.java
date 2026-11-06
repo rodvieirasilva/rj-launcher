@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
     private static final PathInterpolator POP = new PathInterpolator(0.34f, 1.56f, 0.64f, 1f);
     private static final PathInterpolator EXIT = new PathInterpolator(0.4f, 0f, 1f, 1f);
 
-    private static final int OTHER = 3;
+    private static final int N = Pins.ALL.length; // featured cards
     private static final int COLS = 6;
     private static final int MAX_APPS = 120;
     private static final float FOCUS_SCALE = 1.06f;
@@ -120,11 +120,11 @@ public class MainActivity extends Activity {
     private TextView count2;
     private final RingState ring1 = new RingState();
     private final RingState ring2 = new RingState();
-    private final Card[] featured = new Card[4];
+    private final Card[] featured = new Card[N];
     private final List<Card> appCards = new ArrayList<>();
 
     // data
-    private final AppEntry[] pinned = new AppEntry[3];
+    private final AppEntry[] pinned = new AppEntry[N];
     private final List<AppEntry> others = new ArrayList<>();
     private String signature = "";
 
@@ -247,7 +247,7 @@ public class MainActivity extends Activity {
         }
         Collections.sort(all, (a, b) -> a.label.compareToIgnoreCase(b.label));
 
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < N; i++) {
             pinned[i] = Pins.match(Pins.ALL[i], all);
         }
         List<AppEntry> rest = new ArrayList<>();
@@ -272,7 +272,7 @@ public class MainActivity extends Activity {
         others.clear();
         others.addAll(rest);
 
-        for (int i = 0; i < 3; i++) bindFeatured(i);
+        for (int i = 0; i < N; i++) bindFeatured(i);
         rebuildApps();
         wireFocus();
         count2.setText(getString(R.string.shelf_all_count, others.size()));
@@ -331,19 +331,19 @@ public class MainActivity extends Activity {
 
         // Shelf 1: Featured
         shelf1 = new ShelfLayout(this);
-        place(shelf1, 150, 448, px(4 * 262), px(138));
-        for (int i = 0; i < 4; i++) {
-            Card c = new Card(px(246), px(138), 12, 72, 15, 1, i, i == OTHER);
+        place(shelf1, 150, 448, px(N * 216), px(113));
+        for (int i = 0; i < N; i++) {
+            Card c = new Card(px(200), px(113), 12, 56, 14, 1, i, false);
             featured[i] = c;
-            c.x = i * px(262);
+            c.x = i * px(216);
             if (i == 0 && Build.VERSION.SDK_INT >= 26) c.root.setFocusedByDefault(true);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(c.w, c.h);
-            lp.leftMargin = i * px(262);
+            lp.leftMargin = i * px(216);
             shelf1.addView(c.root, lp);
             final Card cc = c;
             c.root.setOnClickListener(v -> onCardClick(cc));
         }
-        ring1.view = makeRing(px(246), px(138));
+        ring1.view = makeRing(px(200), px(113), ring1);
         shelf1.addView(ring1.view, new FrameLayout.LayoutParams(ring1.w, ring1.h));
 
         // Shelf 2: All apps
@@ -468,8 +468,6 @@ public class MainActivity extends Activity {
             v.animate().setStartDelay(0).scaleX(has ? 1.10f : 1f).scaleY(has ? 1.10f : 1f)
                     .setDuration(160).setInterpolator(OUT).start();
             updateRailOn();
-            if (has && v == railHome && curOffset != 0) focusFeatured(lastFeatured);
-            if (has && v == railApps && curOffset == 0 && !appCards.isEmpty()) focusApp(lastApp);
         });
         return t;
     }
@@ -547,7 +545,7 @@ public class MainActivity extends Activity {
         });
         gearBtn.setOnKeyListener((v, k, e) -> {
             if (e.getAction() == KeyEvent.ACTION_DOWN && k == KeyEvent.KEYCODE_DPAD_DOWN) {
-                featured[Math.max(0, Math.min(3, lastFeatured))].root.requestFocus();
+                featured[Math.max(0, Math.min(N - 1, lastFeatured))].root.requestFocus();
                 return true;
             }
             return false;
@@ -688,11 +686,6 @@ public class MainActivity extends Activity {
 
     private void bindFeatured(int i) {
         Card c = featured[i];
-        if (i == OTHER) {
-            c.label.setText(R.string.card_other);
-            c.label.setTextColor(INK);
-            return;
-        }
         c.bind(pinned[i], Pins.ALL[i], true);
     }
 
@@ -714,7 +707,7 @@ public class MainActivity extends Activity {
             final Card cc = c;
             c.root.setOnClickListener(v -> onCardClick(cc));
         }
-        ring2.view = makeRing(px(160), px(90));
+        ring2.view = makeRing(px(160), px(90), ring2);
         ring2.visible = false;
         shelf2.addView(ring2.view, new FrameLayout.LayoutParams(ring2.w, ring2.h));
         ViewGroup.LayoutParams lp = shelf2.getLayoutParams();
@@ -726,10 +719,6 @@ public class MainActivity extends Activity {
 
     private void onCardClick(final Card c) {
         if (c.shelf == 1) {
-            if (c.idx == OTHER) {
-                focusApp(0);
-                return;
-            }
             launch(pinned[c.idx]);
         } else {
             launch(others.get(c.idx));
@@ -739,13 +728,12 @@ public class MainActivity extends Activity {
     // ---------------------------------------------------------------- focus wiring
 
     private void wireFocus() {
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < N; i++) {
             View v = featured[i].root;
             v.setNextFocusLeftId(i > 0 ? featured[i - 1].root.getId() : railHome.getId());
-            v.setNextFocusRightId(i < 3 ? featured[i + 1].root.getId() : v.getId());
+            v.setNextFocusRightId(i < N - 1 ? featured[i + 1].root.getId() : v.getId());
             v.setNextFocusUpId(gearBtn.getId());
-            v.setNextFocusDownId(appCards.isEmpty() ? v.getId()
-                    : appCards.get(Math.min(i, Math.min(COLS, appCards.size()) - 1)).root.getId());
+            v.setNextFocusDownId(v.getId());
         }
         int n = appCards.size();
         for (int i = 0; i < n; i++) {
@@ -755,14 +743,14 @@ public class MainActivity extends Activity {
             v.setNextFocusLeftId(c > 0 ? appCards.get(i - 1).root.getId() : railApps.getId());
             v.setNextFocusRightId(c < COLS - 1 && i + 1 < n ? appCards.get(i + 1).root.getId() : v.getId());
             v.setNextFocusUpId(r > 0 ? appCards.get(i - COLS).root.getId()
-                    : featured[Math.min(c, 2)].root.getId());
+                    : featured[Math.min(c, N - 1)].root.getId());
             int down = i + COLS < n ? i + COLS : ((n - 1) / COLS > r ? n - 1 : i);
             v.setNextFocusDownId(appCards.get(down).root.getId());
         }
         gearBtn.setNextFocusLeftId(gearBtn.getId());
         gearBtn.setNextFocusRightId(gearBtn.getId());
         gearBtn.setNextFocusUpId(gearBtn.getId());
-        gearBtn.setNextFocusDownId(featured[Math.max(0, Math.min(3, lastFeatured))].root.getId());
+        gearBtn.setNextFocusDownId(featured[Math.max(0, Math.min(N - 1, lastFeatured))].root.getId());
         railHome.setNextFocusLeftId(railHome.getId());
         railHome.setNextFocusUpId(railHome.getId());
         railHome.setNextFocusDownId(railApps.getId());
@@ -786,7 +774,7 @@ public class MainActivity extends Activity {
     }
 
     private void focusFeatured(final int i) {
-        root.post(() -> featured[Math.max(0, Math.min(3, i))].root.requestFocus());
+        root.post(() -> featured[Math.max(0, Math.min(N - 1, i))].root.requestFocus());
     }
 
     private void focusApp(final int i) {
@@ -814,12 +802,6 @@ public class MainActivity extends Activity {
             }
             newF.animate().setStartDelay(0).scaleX(FOCUS_SCALE).scaleY(FOCUS_SCALE).setDuration(260)
                     .setInterpolator(OUT).start();
-            if (c.shelf == 1 && c.idx == OTHER && !appCards.isEmpty()) {
-                // "More" opens the app list as soon as it is focused.
-                hideRing(ring1);
-                focusApp(lastApp);
-                return;
-            }
             if (c.shelf == 1) {
                 lastFeatured = c.idx;
                 shelf1.setFocusedChild(shelf1.indexOfChild(newF));
@@ -851,10 +833,9 @@ public class MainActivity extends Activity {
         int h;
     }
 
-    private View makeRing(int cardW, int cardH) {
+    private View makeRing(int cardW, int cardH, RingState rs) {
         float outset = 8 * u;
         float pad = 12 * u;
-        RingState rs = cardW == px(246) ? ring1 : ring2;
         rs.w = Math.round(cardW * FOCUS_SCALE + 2 * outset + 2 * pad);
         rs.h = Math.round(cardH * FOCUS_SCALE + 2 * outset + 2 * pad);
         View v = new View(this);
@@ -972,7 +953,7 @@ public class MainActivity extends Activity {
             v.animate().cancel();
             v.setAlpha(0f);
             v.setTranslationY(px(12));
-            v.animate().setStartDelay(baseDelay + (i < 4 ? i * 35 : 0)).alpha(1f).translationY(0f)
+            v.animate().setStartDelay(baseDelay + i * 35).alpha(1f).translationY(0f)
                     .setDuration(300).setInterpolator(OUT).start();
         }
     }
@@ -985,14 +966,6 @@ public class MainActivity extends Activity {
         artMono.setVisibility(View.GONE);
         artGlyph.setVisibility(View.GONE);
         artWash.setBackground(null);
-        if (idx == OTHER) {
-            heroTitle.setText(R.string.card_other);
-            art.setBackground(rect(SURFACE, 16, 0, 0));
-            art.setForeground(rect(0x00000000, 16, 1, 0x2EFFFFFF));
-            artWash.setBackground(radial(BLUE, 0.5f, 0.5f, px(260)));
-            artGlyph.setVisibility(View.VISIBLE);
-            return;
-        }
         Pins.Pin pin = Pins.ALL[idx];
         AppEntry e = pinned[idx];
         art.setForeground(rect(0x00000000, 16, 1, HAIR));
@@ -1031,7 +1004,7 @@ public class MainActivity extends Activity {
             v.animate().setStartDelay(100 + i * 50).alpha(1f).translationY(0f).setDuration(420)
                     .setInterpolator(OUT).start();
         }
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < featured.length; i++) {
             View v = featured[i].root;
             v.setAlpha(0f);
             v.setTranslationY(px(60));
