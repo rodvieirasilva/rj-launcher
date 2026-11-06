@@ -2,23 +2,13 @@
 <resources>
     <string name="app_name">Mi Box Launcher</string>
     <string name="header_title">Mi Box 4</string>
-    <string name="hint_open">اضغط OK للفتح</string>
-    <string name="hint_missing">غير مثبّت على الجهاز</string>
     <string name="not_installed">التطبيق غير مثبّت</string>
     <string name="launch_failed">تعذّر فتح التطبيق</string>
     <string name="settings">الإعدادات</string>
     <string name="settings_failed">تعذّر فتح الإعدادات</string>
     <string name="rail_home">الرئيسية</string>
     <string name="rail_apps">التطبيقات</string>
-    <string name="eyebrow_featured">المفضّلة</string>
-    <string name="eyebrow_apps">كل التطبيقات</string>
-    <string name="shelf_featured">المفضّلة</string>
     <string name="shelf_all">كل التطبيقات</string>
     <string name="shelf_all_count">%d تطبيق</string>
     <string name="card_other">المزيد</string>
-    <string name="btn_open">فتح</string>
-    <string name="btn_show_all">عرض الكل</string>
-    <string name="btn_missing">غير متوفر</string>
-    <string name="btn_all_apps">كل التطبيقات</string>
-    <string name="hint_all_apps">اضغط OK أو ▼ لعرض كل التطبيقات</string>
 </resources>

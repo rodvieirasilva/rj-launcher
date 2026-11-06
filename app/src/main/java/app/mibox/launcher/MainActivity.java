@@ -97,19 +97,13 @@ public class MainActivity extends Activity {
     private FrameLayout page;
     private FrameLayout railHome;
     private FrameLayout railApps;
-    private FrameLayout railSettings;
+    private FrameLayout gearBtn;
     private Glyph railHomeGlyph;
     private Glyph railAppsGlyph;
-    private Glyph railSettingsGlyph;
     private View railBox;
     private LinearLayout headerBox;
 
-    private TextView heroEyebrow;
     private TextView heroTitle;
-    private TextView heroSub;
-    private LinearLayout btnPrimary;
-    private TextView btnPrimaryLabel;
-    private LinearLayout btnSecondary;
     private FrameLayout art;
     private ImageView artImg;
     private FrameLayout artIconBox;
@@ -330,12 +324,11 @@ public class MainActivity extends Activity {
         page = new FrameLayout(this);
         page.setClipChildren(false);
         page.setClipToPadding(false);
-        viewport.addView(page, new FrameLayout.LayoutParams(MATCH, px(662 + 2 * 106 + 40)));
+        viewport.addView(page, new FrameLayout.LayoutParams(MATCH, px(1410)));
 
         buildHero();
 
         // Shelf 1: Featured
-        place(label(R.string.shelf_featured, 20, INK, true, -0.02f), 112, 412, WRAP, WRAP);
         shelf1 = new ShelfLayout(this);
         place(shelf1, 112, 448, px(4 * 262), px(138));
         for (int i = 0; i < 4; i++) {
@@ -362,64 +355,21 @@ public class MainActivity extends Activity {
         cntLp.leftMargin = px(12);
         count2.setPadding(0, 0, 0, px(2));
         labelRow.addView(count2, cntLp);
-        place(labelRow, 112, 626, WRAP, WRAP);
+        place(labelRow, 112, 738, WRAP, WRAP);
         shelf2 = new ShelfLayout(this);
-        place(shelf2, 112, 662, px(COLS * 176), px(2 * 106));
+        place(shelf2, 112, 782, px(COLS * 176), px(2 * 106));
 
         buildRail();
         buildHeader();
     }
 
     private void buildHero() {
-        heroEyebrow = text("", 14, ON_TEXT, false);
-        heroEyebrow.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        heroEyebrow.setLetterSpacing(0.02f);
-        heroEyebrow.setGravity(Gravity.CENTER);
-        heroEyebrow.setPadding(px(10), 0, px(10), 0);
-        heroEyebrow.setBackground(rect(0x332F6BFF, 7, 0, 0));
-        place(heroEyebrow, 112, 120, WRAP, px(28));
-
         heroTitle = text("", 64, INK, false);
         heroTitle.setTypeface(Typeface.DEFAULT_BOLD);
         heroTitle.setLetterSpacing(-0.04f);
         heroTitle.setIncludeFontPadding(false);
         heroTitle.setMaxWidth(px(640));
-        place(heroTitle, 112, 160, WRAP, WRAP);
-
-        heroSub = text("", 18, INK_DIM, false);
-        heroSub.setIncludeFontPadding(false);
-        heroSub.setMaxWidth(px(640));
-        place(heroSub, 112, 244, WRAP, WRAP);
-
-        // Buttons (labels of OK and DOWN; not focusable)
-        btnPrimary = new LinearLayout(this);
-        btnPrimary.setGravity(Gravity.CENTER_VERTICAL);
-        btnPrimary.setPadding(px(14), 0, px(18), 0);
-        btnPrimary.setBackground(rect(INK, 11, 0, 0));
-        TextView key = text("OK", 11, BTN_INK, true);
-        key.setGravity(Gravity.CENTER);
-        key.setPadding(px(5), px(2), px(5), px(2));
-        key.setBackground(rect(TRANSPARENT_INK(), 4, 1.5f, BTN_INK));
-        btnPrimary.addView(key, new LinearLayout.LayoutParams(WRAP, WRAP));
-        btnPrimaryLabel = text("", 16, BTN_INK, false);
-        btnPrimaryLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(WRAP, WRAP);
-        plp.leftMargin = px(10);
-        btnPrimary.addView(btnPrimaryLabel, plp);
-        place(btnPrimary, 112, 280, WRAP, px(44));
-
-        btnSecondary = new LinearLayout(this);
-        btnSecondary.setGravity(Gravity.CENTER_VERTICAL);
-        btnSecondary.setPadding(px(14), 0, px(18), 0);
-        btnSecondary.setBackground(rect(GLASS, 11, 1, HAIR));
-        btnSecondary.addView(new Glyph(this, Glyph.CHEVRON, INK), new LinearLayout.LayoutParams(px(16), px(16)));
-        TextView sl = text(getString(R.string.btn_all_apps), 16, INK, false);
-        sl.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(WRAP, WRAP);
-        slp.leftMargin = px(10);
-        btnSecondary.addView(sl, slp);
-        place(btnSecondary, 0, 280, WRAP, px(44));
-        // x set after primary is measured (see bindHero)
+        place(heroTitle, 112, 186, WRAP, WRAP);
 
         art = new FrameLayout(this);
         art.setBackground(rect(RAISED, 16, 0, 0));
@@ -443,11 +393,7 @@ public class MainActivity extends Activity {
         art.addView(artGlyph, new FrameLayout.LayoutParams(px(96), px(96), Gravity.CENTER));
         place(art, 789, 96, px(448), px(252));
 
-        heroViews = new View[]{heroEyebrow, heroTitle, heroSub, btnPrimary, btnSecondary, art};
-    }
-
-    private static int TRANSPARENT_INK() {
-        return 0x00000000;
+        heroViews = new View[]{heroTitle, art};
     }
 
     private void buildRail() {
@@ -464,18 +410,14 @@ public class MainActivity extends Activity {
 
         railHomeGlyph = new Glyph(this, Glyph.HOME, MUTED);
         railAppsGlyph = new Glyph(this, Glyph.GRID, MUTED);
-        railSettingsGlyph = new Glyph(this, Glyph.GEAR, MUTED);
         railHome = railTile(railHomeGlyph, 148, R.string.rail_home);
         railApps = railTile(railAppsGlyph, 206, R.string.rail_apps);
-        railSettings = railTile(railSettingsGlyph, 648, R.string.settings);
 
         railHome.setOnClickListener(v -> focusFeatured(lastFeatured));
         railApps.setOnClickListener(v -> focusApp(lastApp));
-        railSettings.setOnClickListener(v -> openSettings());
 
         railHome.setOnKeyListener((v, k, e) -> railRight(k, e, true));
         railApps.setOnKeyListener((v, k, e) -> railRight(k, e, false));
-        railSettings.setOnKeyListener((v, k, e) -> railRight(k, e, curOffset == 0));
         updateRailOn();
     }
 
@@ -530,7 +472,6 @@ public class MainActivity extends Activity {
     private void updateRailOn() {
         styleRail(railHome, railHomeGlyph, curOffset == 0);
         styleRail(railApps, railAppsGlyph, curOffset != 0);
-        styleRail(railSettings, railSettingsGlyph, false);
     }
 
     private void styleRail(FrameLayout tile, Glyph glyph, boolean on) {
@@ -545,6 +486,14 @@ public class MainActivity extends Activity {
         }
         tile.setBackground(d);
         glyph.setColor(on || focused ? ON_TEXT : MUTED);
+    }
+
+    private GradientDrawable gearBg(boolean focused) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(focused ? 0x33FFFFFF : GLASS);
+        d.setStroke(focused ? Math.max(2, Math.round(4 * u)) : 1, focused ? RING : HAIR);
+        return d;
     }
 
     private void buildHeader() {
@@ -575,9 +524,36 @@ public class MainActivity extends Activity {
         clp.leftMargin = px(24);
         headerBox.addView(clock, clp);
 
+        gearBtn = new FrameLayout(this);
+        gearBtn.setId(View.generateViewId());
+        gearBtn.setFocusable(true);
+        gearBtn.setClickable(true);
+        gearBtn.setContentDescription(getString(R.string.settings));
+        if (Build.VERSION.SDK_INT >= 26) gearBtn.setDefaultFocusHighlightEnabled(false);
+        gearBtn.setBackground(gearBg(false));
+        gearBtn.addView(new Glyph(this, Glyph.GEAR, INK), new FrameLayout.LayoutParams(px(24), px(24), Gravity.CENTER));
+        gearBtn.setOnClickListener(v -> openSettings());
+        gearBtn.setOnFocusChangeListener((v, has) -> {
+            v.setBackground(gearBg(has));
+            v.animate().cancel();
+            v.animate().setStartDelay(0).scaleX(has ? 1.12f : 1f).scaleY(has ? 1.12f : 1f)
+                    .setDuration(200).setInterpolator(OUT).start();
+        });
+        gearBtn.setOnKeyListener((v, k, e) -> {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && k == KeyEvent.KEYCODE_DPAD_DOWN) {
+                featured[Math.max(0, Math.min(3, lastFeatured))].root.requestFocus();
+                return true;
+            }
+            return false;
+        });
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(px(40), px(40));
+        glp.leftMargin = px(20);
+        headerBox.addView(gearBtn, glp);
+        headerBox.setClipChildren(false);
+
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP | Gravity.RIGHT);
         lp.rightMargin = px(43);
-        lp.topMargin = px(35);
+        lp.topMargin = px(28);
         root.addView(headerBox, lp);
     }
 
@@ -737,7 +713,7 @@ public class MainActivity extends Activity {
         ViewGroup.LayoutParams lp = shelf2.getLayoutParams();
         lp.height = px(Math.max(1, rows) * 106);
         shelf2.setLayoutParams(lp);
-        page.getLayoutParams().height = px(662 + Math.max(1, rows) * 106 + 40);
+        page.getLayoutParams().height = px(Math.max(1410, 782 + Math.max(1, rows) * 106 + 40));
         page.requestLayout();
     }
 
@@ -760,7 +736,7 @@ public class MainActivity extends Activity {
             View v = featured[i].root;
             v.setNextFocusLeftId(i > 0 ? featured[i - 1].root.getId() : railHome.getId());
             v.setNextFocusRightId(i < 3 ? featured[i + 1].root.getId() : v.getId());
-            v.setNextFocusUpId(v.getId());
+            v.setNextFocusUpId(gearBtn.getId());
             v.setNextFocusDownId(appCards.isEmpty() ? v.getId()
                     : appCards.get(Math.min(i, Math.min(COLS, appCards.size()) - 1)).root.getId());
         }
@@ -776,18 +752,18 @@ public class MainActivity extends Activity {
             int down = i + COLS < n ? i + COLS : ((n - 1) / COLS > r ? n - 1 : i);
             v.setNextFocusDownId(appCards.get(down).root.getId());
         }
+        gearBtn.setNextFocusLeftId(gearBtn.getId());
+        gearBtn.setNextFocusRightId(gearBtn.getId());
+        gearBtn.setNextFocusUpId(gearBtn.getId());
+        gearBtn.setNextFocusDownId(featured[Math.max(0, Math.min(3, lastFeatured))].root.getId());
         railHome.setNextFocusLeftId(railHome.getId());
         railHome.setNextFocusUpId(railHome.getId());
         railHome.setNextFocusDownId(railApps.getId());
         railHome.setNextFocusRightId(featured[0].root.getId());
         railApps.setNextFocusLeftId(railApps.getId());
         railApps.setNextFocusUpId(railHome.getId());
-        railApps.setNextFocusDownId(railSettings.getId());
+        railApps.setNextFocusDownId(railApps.getId());
         railApps.setNextFocusRightId(n > 0 ? appCards.get(0).root.getId() : featured[0].root.getId());
-        railSettings.setNextFocusLeftId(railSettings.getId());
-        railSettings.setNextFocusUpId(railApps.getId());
-        railSettings.setNextFocusDownId(railSettings.getId());
-        railSettings.setNextFocusRightId(featured[0].root.getId());
     }
 
     private void focusFeatured(final int i) {
@@ -830,7 +806,7 @@ public class MainActivity extends Activity {
                 hideRing(ring1);
                 showRing(ring2, c);
                 int row = c.idx / COLS;
-                scrollTo(clampOffset(row <= 4 ? px(570) : px(570 + (row - 4) * 106)));
+                scrollTo(clampOffset(row <= 4 ? px(690) : px(690 + (row - 4) * 106)));
                 hideHero();
             }
         } else {
@@ -983,12 +959,7 @@ public class MainActivity extends Activity {
         artGlyph.setVisibility(View.GONE);
         artWash.setBackground(null);
         if (idx == OTHER) {
-            heroEyebrow.setText(R.string.eyebrow_apps);
             heroTitle.setText(R.string.card_other);
-            heroSub.setText(R.string.hint_all_apps);
-            btnPrimaryLabel.setText(R.string.btn_show_all);
-            btnPrimary.setAlpha(1f);
-            btnSecondary.setVisibility(View.GONE);
             art.setBackground(rect(SURFACE, 16, 0, 0));
             art.setForeground(rect(0x00000000, 16, 1, 0x2EFFFFFF));
             artWash.setBackground(radial(BLUE, 0.5f, 0.5f, px(260)));
@@ -998,21 +969,13 @@ public class MainActivity extends Activity {
         Pins.Pin pin = Pins.ALL[idx];
         AppEntry e = pinned[idx];
         art.setForeground(rect(0x00000000, 16, 1, HAIR));
-        heroEyebrow.setText(R.string.eyebrow_featured);
         heroTitle.setText(pin.label);
-        btnSecondary.setVisibility(View.VISIBLE);
         if (e == null) {
-            heroSub.setText(R.string.hint_missing);
-            btnPrimaryLabel.setText(R.string.btn_missing);
-            btnPrimary.setAlpha(0.5f);
             art.setBackground(rect(pin.tint, 16, 0, 0));
             artMono.setText(pin.monogram);
             artMono.setVisibility(View.VISIBLE);
             return;
         }
-        heroSub.setText(R.string.hint_open);
-        btnPrimaryLabel.setText(R.string.btn_open);
-        btnPrimary.setAlpha(1f);
         Drawable b = loadBanner(e, pm);
         if (b != null) {
             art.setBackground(rect(RAISED, 16, 0, 0));
@@ -1025,11 +988,6 @@ public class MainActivity extends Activity {
             artIcon.setImageDrawable(e.info.loadIcon(pm));
             artIconBox.setVisibility(View.VISIBLE);
         }
-        // Secondary button sits right after the primary one.
-        btnPrimary.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-        FrameLayout.LayoutParams slp = (FrameLayout.LayoutParams) btnSecondary.getLayoutParams();
-        slp.leftMargin = px(112) + btnPrimary.getMeasuredWidth() + px(11);
-        btnSecondary.setLayoutParams(slp);
     }
 
     private void coldStart() {
