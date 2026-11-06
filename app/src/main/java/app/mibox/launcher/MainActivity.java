@@ -60,7 +60,7 @@ import java.util.List;
 public class MainActivity extends Activity {
 
     // Palette
-    private static final int BG = 0xFF050506;
+    private static final int BG = 0xFF030609;
     private static final int SURFACE = 0xFF0E0F12;
     private static final int RAISED = 0xFF16171B;
     private static final int HAIR = 0x17FFFFFF;
@@ -317,7 +317,7 @@ public class MainActivity extends Activity {
         root = new FrameLayout(this);
         root.setBackgroundColor(BG);
         root.setClipChildren(false);
-        root.addView(new GridBackdrop(this, s), new FrameLayout.LayoutParams(MATCH, MATCH));
+        root.addView(new RibbonBackdrop(this), new FrameLayout.LayoutParams(MATCH, MATCH));
 
         // Page: absolute layout, scrolled with translationY inside a clipping viewport.
         FrameLayout viewport = new FrameLayout(this);
@@ -1157,54 +1157,72 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Full-screen fine grid, faded by an ellipse. Drawn once. */
-    private static final class GridBackdrop extends View {
-        private final Paint paint = new Paint();
-        private final float scale;
-        private float[] lines = new float[0];
+    /**
+     * Near-black canvas with a luminous electric-blue glass ribbon, drawn with plain paths and gradients
+     * (no bitmaps, no blur filters). A dark scrim on the left keeps text readable. Drawn once.
+     */
+    private static final class RibbonBackdrop extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path ribbon = new Path();
+        private final Path shifted = new Path();
+        private float w;
+        private float h;
 
-        GridBackdrop(Context context, float scale) {
+        RibbonBackdrop(Context context) {
             super(context);
-            this.scale = scale;
             setWillNotDraw(false);
-            paint.setStrokeWidth(1f);
             paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
         }
 
         @Override
-        protected void onSizeChanged(int w, int h, int ow, int oh) {
-            float step = 32f * scale;
-            int cols = (int) (w / step) + 2;
-            int rows = (int) (h / step) + 2;
-            lines = new float[(cols + rows) * 4];
-            int n = 0;
-            for (int i = 0; i < cols; i++) {
-                float x = i * step - 1f;
-                lines[n++] = x;
-                lines[n++] = 0;
-                lines[n++] = x;
-                lines[n++] = h;
-            }
-            for (int i = 0; i < rows; i++) {
-                float y = i * step - 1f;
-                lines[n++] = 0;
-                lines[n++] = y;
-                lines[n++] = w;
-                lines[n++] = y;
-            }
-            float cx = w * 0.5f;
-            float cy = h * 0.7f;
-            RadialGradient g = new RadialGradient(cx, cy, 600f * scale,
-                    new int[]{GRID_LINE, 0x00FFFFFF}, new float[]{0f, 0.78f}, Shader.TileMode.CLAMP);
-            Matrix m = new Matrix();
-            m.setScale(1f, 0.6f, cx, cy);
-            g.setLocalMatrix(m);
-            paint.setShader(g);
+        protected void onSizeChanged(int nw, int nh, int ow, int oh) {
+            w = nw;
+            h = nh;
+            ribbon.reset();
+            ribbon.moveTo(-0.10f * w, 0.98f * h);
+            ribbon.cubicTo(0.30f * w, 0.80f * h, 0.38f * w, 0.02f * h, 1.10f * w, 0.05f * h);
+        }
+
+        private void band(Canvas c, float dy, float width, int c0, int c1, int c2) {
+            shifted.set(ribbon);
+            shifted.offset(0f, dy * h);
+            paint.setStrokeWidth(width * h);
+            paint.setShader(new android.graphics.LinearGradient(0, 0, w, 0,
+                    new int[]{c0, c1, c2}, new float[]{0.15f, 0.6f, 1f}, Shader.TileMode.CLAMP));
+            c.drawPath(shifted, paint);
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
-            canvas.drawLines(lines, paint);
+            // base
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new android.graphics.LinearGradient(0, 0, 0, h,
+                    new int[]{0xFF030609, 0xFF080C15, 0xFF050A1A}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, h, paint);
+            // floor glow
+            paint.setShader(new RadialGradient(0.72f * w, 1.05f * h, 0.65f * w,
+                    new int[]{0x4A1E40FF, 0x00000000}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, h, paint);
+
+            paint.setStyle(Paint.Style.STROKE);
+            // soft halo, then the glass body, then satin highlights
+            band(canvas, 0f, 0.30f, 0x141E40FF, 0x2A2F6BFF, 0x1A4D8DFF);
+            band(canvas, 0f, 0.19f, 0x261E40FF, 0x472F6BFF, 0x334D8DFF);
+            band(canvas, 0f, 0.095f, 0x661E40FF, 0xB02F6BFF, 0x8087BCF5);
+            band(canvas, -0.02f, 0.012f, 0x00FFFFFF, 0x99CFE3FF, 0x66CFE3FF);
+            band(canvas, 0.012f, 0.004f, 0x00FFFFFF, 0x66FFFFFF, 0x33FFFFFF);
+            // a second, thinner ribbon beside it
+            band(canvas, 0.085f, 0.03f, 0x331E40FF, 0x804D8DFF, 0x6687BCF5);
+            band(canvas, 0.077f, 0.003f, 0x00FFFFFF, 0x55CFE3FF, 0x44CFE3FF);
+
+            // left scrim keeps headlines readable
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new android.graphics.LinearGradient(0, 0, w, 0,
+                    new int[]{0xF0030609, 0xB8030609, 0x14030609, 0x00030609},
+                    new float[]{0f, 0.40f, 0.78f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setShader(null);
         }
     }
 
