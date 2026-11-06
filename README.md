@@ -1,65 +1,79 @@
 # Mi Box Launcher
 
-Launcher خفيف لـ Xiaomi Mi Box 4 (Android TV 9). التصميم: شاشة رئيسية فيها أربع بطاقات ثابتة بالترتيب
-**YouTube ← ثمانية ← YouTube Music ← Other**، و"Other" يفتح قائمة بباقي التطبيقات المثبّتة.
-الحركات (تكبير البطاقة المحددة وجيرانها، مؤشر ينزلق تحتها، قائمة تطلع من تحت) كلها transform وalpha فقط عشان الجهاز ضعيف.
+A fast, minimal home screen for the **Xiaomi Mi Box 4** (Android TV 9). Five pinned apps up front, every other app one button away, and nothing else in the way.
 
-- Java فقط، بدون أي مكتبات خارجية. `minSdk 21`، `targetSdk 34`.
-- يقرأ التطبيقات من النظام، ويتحدّث تلقائياً لما تثبّت أو تحذف تطبيق.
-- حالة الاختبار: لم يُجرَّب على جهاز حقيقي بعد.
+![Home screen](docs/screenshot-home.png)
 
-## تغيير البطاقات الثلاث
+![All apps](docs/screenshot-apps.png)
 
-عدّل `app/src/main/java/app/mibox/launcher/Pins.java`. المطابقة بالترتيب: اسم الحزمة، ثم اسم التطبيق الكامل، ثم جزء من الاسم.
-لمعرفة أسماء الحزم من الجهاز:
+## Features
 
-```
-adb shell pm list packages | grep -i -E "youtube|thmanyah"
-```
+- **Featured row.** Your five favourite apps as large cards. The hero above shows the focused app.
+- **All apps.** The Apps button in the left rail shows every other installed app in a grid. It opens as soon as the button is focused, with no extra click.
+- **Remote and mouse.** D-pad and OK work everywhere. A mouse or air mouse moves the selection on hover, and a click launches.
+- **Settings gear** in the top bar, also bound to the remote's Menu key.
+- **Light on the hardware.** Plain Java and Android Views, no libraries, no network access, no pictures bundled. The background is drawn in code, and animations only use transform and alpha.
+- **Stays current.** The app list refreshes when you install or remove apps.
+- **TV safe.** Content is inset from the screen edges, so TV overscan does not cut it off.
 
-أسماء حزم ثمانية في الملف مأخوذة من صفحات Play Store العامة، فتأكد منها على جهازك.
+Arabic UI labels, left-to-right layout. `minSdk 21`, `targetSdk 34`. Tested on a Mi Box 4 running Android 9.
 
-## البناء
+## Install
 
-الطريقة المعتمدة: GitHub Actions (`.github/workflows/build.yml`). كل push على `main` يبني الـ APK ويرفعه كـ artifact.
-أي tag يبدأ بـ `v` (مثل `v1.0.0`) يرفق الـ APK بصفحة Release.
+Download `mibox-launcher.apk` from the [latest release](https://github.com/YASSEROVIC/mibox-launcher/releases/latest).
 
-محلياً: يلزم JDK 17 وAndroid SDK (platform 34) وGradle 8.7 أو أحدث:
-
-```
-gradle assembleDebug
-# الناتج: app/build/outputs/apk/debug/app-debug.apk
-```
-
-الـ APK موقّع بمفتاح debug ثابت موجود في `app/debug.keystore` (مقصود، لتتمكن من التحديث فوق النسخة القديمة بـ `adb install -r`).
-
-## التثبيت على Mi Box 4
-
-1. في الجهاز: Settings ← Device Preferences ← About، اضغط Build سبع مرات. ثم من Developer options فعّل USB debugging.
-2. من الكمبيوتر على نفس الشبكة: `adb connect <IP-الجهاز>:5555` ووافق على الطلب في الشاشة.
-3. سجّل الـ launcher الحالي قبل أي تغيير (ستحتاجه للتراجع):
+1. On the box: Settings > Device Preferences > About, press **Build** seven times. Then in Developer options turn on **USB debugging**.
+2. From a computer on the same network: `adb connect <box-ip>:5555`, and accept the prompt on the TV.
+3. Note the current home app, so you can undo this later:
    ```
    adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
    ```
-4. ثبّت: `adb install -r mibox-launcher.apk`
-5. عيّنه كشاشة رئيسية:
+4. Install: `adb install -r mibox-launcher.apk`
+5. Make it the default home:
    ```
    adb shell cmd package set-home-activity app.mibox.launcher/.MainActivity
    ```
-6. اضغط زر Home. إذا رجعك للـ launcher القديم، عطّل القديم **بعد** ما تتأكد أن الجديد يشتغل:
+6. Press **Home**. On some firmware the Home button still opens the stock launcher. Disable the stock one **after** you have confirmed this launcher works:
    ```
-   adb shell pm disable-user --user 0 <اسم-الحزمة-من-الخطوة-3>
+   adb shell pm disable-user --user 0 <package-from-step-3>
    ```
 
-## التراجع
+### Undo
 
 ```
-adb shell pm enable <اسم-الحزمة-القديمة>
-adb shell cmd package set-home-activity <المكوّن-القديم-من-الخطوة-3>
+adb shell pm enable <old-package>
+adb shell cmd package set-home-activity <old-component-from-step-3>
 adb uninstall app.mibox.launcher
 ```
 
-## ما هو غير موجود حالياً
+## Change the pinned apps
 
-- نقل البطاقات أو إخفاء التطبيقات من الجهاز نفسه: الترتيب ثابت من `Pins.java`.
-- خط IBM Plex Sans Arabic الموجود في التصميم: التطبيق يستعمل خط النظام.
+Edit `app/src/main/java/app/mibox/launcher/Pins.java`. Each pin is matched by package name, then exact app name, then part of the name. To list package names on the box:
+
+```
+adb shell pm list packages | grep -i -E "youtube|netflix"
+```
+
+## Build
+
+You need JDK 17, the Android SDK (platform 34) and Gradle 8.9 or newer:
+
+```
+gradle assembleDebug
+# output: app/build/outputs/apk/debug/app-debug.apk
+```
+
+The APK is signed with a fixed debug key committed at `app/debug.keystore` on purpose, so new builds can update an installed copy with `adb install -r`. Do not use this key for anything else.
+
+### Releases
+
+A GitHub Actions workflow (`.github/workflows/build.yml`) builds the APK for you. Every push to `main` produces a downloadable build artifact. Pushing a tag that starts with `v`, such as `v1.0.1`, attaches `mibox-launcher.apk` to a GitHub release, so you never need Android Studio just to get the file.
+
+## Not included
+
+- Rearranging or hiding apps from the TV itself. The pinned list lives in `Pins.java`.
+- Custom fonts. The launcher uses the system font.
+
+---
+
+**بالعربي:** شاشة رئيسية خفيفة لجهاز Xiaomi Mi Box 4. خمسة تطبيقات مثبّتة في الأعلى، وزر التطبيقات في الشريط الجانبي يعرض الباقي فوراً بدون ضغط. تعمل بالريموت وبالماوس (التحديد بالتمرير والضغط للفتح).
