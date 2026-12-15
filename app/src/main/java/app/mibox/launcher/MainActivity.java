@@ -820,7 +820,7 @@ public class MainActivity extends Activity {
         gearBtn.setNextFocusUpId(gearBtn.getId());
         gearBtn.setNextFocusDownId(featured[Math.max(0, Math.min(N - 1, lastFeatured))].root.getId());
         railHome.setNextFocusLeftId(railHome.getId());
-        railHome.setNextFocusUpId(railHome.getId());
+        railHome.setNextFocusUpId(gearBtn.getId());
         railHome.setNextFocusDownId(railApps.getId());
         railHome.setNextFocusRightId(featured[0].root.getId());
         railApps.setNextFocusLeftId(railApps.getId());
