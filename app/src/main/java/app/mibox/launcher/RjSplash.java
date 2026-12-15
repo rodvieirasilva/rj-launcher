@@ -29,7 +29,7 @@ final class RjSplash extends View {
 
     private static final long BEAT_MS = 1600;   // heart cycle
     private static final long BUBBLE_MS = 3200; // bubble cycle
-    private static final long SHOW_MS = 2200;   // visible time before fading out
+    private static final long SHOW_MS = 10000;  // visible time before fading out
 
     // Hearts drifting upward: x fraction, size fraction, cycle seconds, delay seconds.
     private static final float[][] HEARTS = {
@@ -49,6 +49,8 @@ final class RjSplash extends View {
 
     private long start;
     private boolean started;
+    private boolean dismissing;
+    private final Runnable dismissTask = this::dismiss;
     private Shader bgShader;
     private Shader glowShader;
 
@@ -74,10 +76,18 @@ final class RjSplash extends View {
         heartPath.cubicTo(0.36f, -0.48f, 0.50f, -0.36f, 0.50f, -0.18f);
         heartPath.cubicTo(0.50f, 0.12f, 0f, 0.45f, 0f, 0.45f);
         heartPath.close();
+        setClickable(true);
+        setOnClickListener(v -> dismiss());
     }
 
     private float dp(float v) {
         return v * getResources().getDisplayMetrics().density;
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        removeCallbacks(dismissTask);
+        super.onDetachedFromWindow();
     }
 
     @Override
@@ -107,7 +117,7 @@ final class RjSplash extends View {
         if (!started) {
             started = true;
             start = SystemClock.uptimeMillis();
-            postDelayed(this::dismiss, SHOW_MS);
+            postDelayed(dismissTask, SHOW_MS);
         }
         long t = SystemClock.uptimeMillis() - start;
         float w = getWidth();
@@ -184,7 +194,10 @@ final class RjSplash extends View {
         postInvalidateOnAnimation();
     }
 
-    private void dismiss() {
+    void dismiss() {
+        if (dismissing) return;
+        dismissing = true;
+        removeCallbacks(dismissTask);
         animate().alpha(0f).setDuration(450).withEndAction(() -> {
             if (getParent() instanceof ViewGroup) {
                 ((ViewGroup) getParent()).removeView(this);

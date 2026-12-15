@@ -165,13 +165,36 @@ public class MainActivity extends Activity {
         showSplash();
     }
 
-    /** RJ splash on cold start: fades out by itself once it has been visible. */
+    /** RJ splash on cold start: fades out after 10 s or when any remote button is pressed. */
     private void showSplash() {
-        for (int i = 0; i < root.getChildCount(); i++) {
-            if (root.getChildAt(i) instanceof RjSplash) return; // already showing
-        }
+        if (activeSplash() != null) return; // already showing
         RjSplash splash = new RjSplash(this);
         root.addView(splash, new FrameLayout.LayoutParams(MATCH, MATCH));
+    }
+
+    private RjSplash activeSplash() {
+        for (int i = 0; i < root.getChildCount(); i++) {
+            View child = root.getChildAt(i);
+            if (child instanceof RjSplash) return (RjSplash) child;
+        }
+        return null;
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        RjSplash splash = activeSplash();
+        if (splash != null) {
+            int code = event.getKeyCode();
+            if (code != KeyEvent.KEYCODE_VOLUME_UP
+                    && code != KeyEvent.KEYCODE_VOLUME_DOWN
+                    && code != KeyEvent.KEYCODE_VOLUME_MUTE) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    splash.dismiss();
+                }
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     @Override
