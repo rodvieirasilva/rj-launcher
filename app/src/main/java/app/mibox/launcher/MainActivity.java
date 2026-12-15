@@ -60,7 +60,7 @@ import java.util.List;
 public class MainActivity extends Activity {
 
     // Palette
-    private static final int BG = 0xFF030609;
+    private static final int BG = 0xFF080F21;
     private static final int SURFACE = 0xFF0E0F12;
     private static final int RAISED = 0xFF16171B;
     private static final int HAIR = 0x17FFFFFF;
@@ -161,6 +161,20 @@ public class MainActivity extends Activity {
 
         reload();
         coldStart();
+        showSplash();
+    }
+
+    /** RJ splash on cold start: fades out after a couple of seconds. */
+    private void showSplash() {
+        final RjSplash splash = new RjSplash(this);
+        root.addView(splash, new FrameLayout.LayoutParams(MATCH, MATCH));
+        splash.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                splash.animate().alpha(0f).setDuration(450)
+                        .withEndAction(() -> root.removeView(splash)).start();
+            }
+        }, 2200);
     }
 
     @Override
