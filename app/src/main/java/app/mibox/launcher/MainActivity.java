@@ -61,17 +61,17 @@ public class MainActivity extends Activity {
 
     // Palette
     private static final int BG = 0xFF080F21;
-    private static final int SURFACE = 0xFF0E0F12;
-    private static final int RAISED = 0xFF16171B;
+    private static final int SURFACE = 0xFF0A142B;
+    private static final int RAISED = 0xFF101D3B;
     private static final int HAIR = 0x17FFFFFF;
     private static final int INK = 0xFFF5F7FA;
     private static final int INK_DIM = 0xFFC4C9D2;
     private static final int MUTED = 0xFF8B93A1;
-    private static final int BLUE = 0xFF2F6BFF;
-    private static final int RING = 0xFF4D8DFF;
-    private static final int ON_TEXT = 0xFFC9DAFF;
-    private static final int ON_FILL = 0x2E2F6BFF;
-    private static final int ON_EDGE = 0x804D8DFF;
+    private static final int BLUE = 0xFF7AA2F7;
+    private static final int RING = 0xFF7DCFFF;
+    private static final int ON_TEXT = 0xFFCFE3FF;
+    private static final int ON_FILL = 0x2E7AA2F7;
+    private static final int ON_EDGE = 0x807DCFFF;
     private static final int GLASS = 0x1AFFFFFF;
     private static final int BTN_INK = 0xFF0B1220;
     private static final int GRID_LINE = 0x0AFFFFFF;
@@ -395,6 +395,7 @@ public class MainActivity extends Activity {
         heroTitle.setLetterSpacing(-0.04f);
         heroTitle.setIncludeFontPadding(false);
         heroTitle.setMaxWidth(px(590));
+        heroTitle.setShadowLayer(px(12), 0, px(2), 0x80050A15);
         place(heroTitle, 150, 186, WRAP, WRAP);
 
         art = new FrameLayout(this);
@@ -426,7 +427,7 @@ public class MainActivity extends Activity {
         railBox = new FrameLayout(this);
         root.addView(railBox, new FrameLayout.LayoutParams(px(104), MATCH));
         GradientDrawable rb = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xEB050506, 0x99050506});
+                new int[]{0xEB050A15, 0x99050A15});
         railBox.setBackground(rb);
         View edge = new View(this);
         edge.setBackgroundColor(HAIR);
@@ -537,16 +538,28 @@ public class MainActivity extends Activity {
 
         FrameLayout mark = new FrameLayout(this);
         mark.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF8FB2FF, BLUE, 0xFF1D4ED8}) {{ setCornerRadius(px(7)); }});
-        mark.addView(new Glyph(this, Glyph.PLAY, 0xFFFFFFFF), new FrameLayout.LayoutParams(px(10), px(10), Gravity.CENTER));
+                new int[]{0xFF9BC6FF, BLUE, 0xFF3D5FA8}) {{ setCornerRadius(px(7)); }});
+        mark.addView(new Glyph(this, Glyph.HEART, 0xFFFFFFFF), new FrameLayout.LayoutParams(px(12), px(12), Gravity.CENTER));
         headerBox.addView(mark, new LinearLayout.LayoutParams(px(24), px(24)));
 
-        TextView brand = text(getString(R.string.header_title), 20, INK, false);
-        brand.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        brand.setLetterSpacing(-0.03f);
+        Typeface monoFace = Typeface.createFromAsset(getAssets(), "fonts/JetBrainsMonoNerdFont-Regular.ttf");
+        LinearLayout brandRow = new LinearLayout(this);
+        brandRow.setGravity(Gravity.CENTER_VERTICAL);
+        brandRow.setContentDescription(getString(R.string.header_title));
+        TextView brandR = text("R", 20, INK, false);
+        brandR.setTypeface(monoFace);
+        brandRow.addView(brandR, new LinearLayout.LayoutParams(WRAP, WRAP));
+        Glyph brandHeart = new Glyph(this, Glyph.HEART, RING);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(px(11), px(11));
+        hlp.leftMargin = px(3);
+        hlp.rightMargin = px(3);
+        brandRow.addView(brandHeart, hlp);
+        TextView brandJ = text("J", 20, INK, false);
+        brandJ.setTypeface(monoFace);
+        brandRow.addView(brandJ, new LinearLayout.LayoutParams(WRAP, WRAP));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(WRAP, WRAP);
         blp.leftMargin = px(8);
-        headerBox.addView(brand, blp);
+        headerBox.addView(brandRow, blp);
 
         TextClock clock = new TextClock(this);
         clock.setFormat12Hour("h:mm a");
@@ -661,7 +674,7 @@ public class MainActivity extends Activity {
 
             View labelBg = new View(MainActivity.this);
             labelBg.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{0x00050506, 0xD9050506}));
+                    new int[]{0x00050A15, 0xD9050A15}));
             root.addView(labelBg, new FrameLayout.LayoutParams(MATCH, Math.round(h * 0.4f), Gravity.BOTTOM));
             label = text("", labelDp, INK, false);
             label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -760,14 +773,14 @@ public class MainActivity extends Activity {
     // ---------------------------------------------------------------- focus wiring
 
     private void wireFocus() {
+        int n = appCards.size();
         for (int i = 0; i < N; i++) {
             View v = featured[i].root;
             v.setNextFocusLeftId(i > 0 ? featured[i - 1].root.getId() : railHome.getId());
             v.setNextFocusRightId(i < N - 1 ? featured[i + 1].root.getId() : v.getId());
             v.setNextFocusUpId(gearBtn.getId());
-            v.setNextFocusDownId(v.getId());
+            v.setNextFocusDownId(n > 0 ? appCards.get(Math.min(i, n - 1)).root.getId() : v.getId());
         }
-        int n = appCards.size();
         for (int i = 0; i < n; i++) {
             View v = appCards.get(i).root;
             int r = i / COLS;
@@ -871,10 +884,10 @@ public class MainActivity extends Activity {
         rs.w = Math.round(cardW * FOCUS_SCALE + 2 * outset + 2 * pad);
         rs.h = Math.round(cardH * FOCUS_SCALE + 2 * outset + 2 * pad);
         View v = new View(this);
-        GradientDrawable l0 = ringLayer(12, 0x262F6BFF, 36);
-        GradientDrawable l1 = ringLayer(10, 0x4D2F6BFF, 30);
+        GradientDrawable l0 = ringLayer(12, 0x267AA2F7, 36);
+        GradientDrawable l1 = ringLayer(10, 0x4D7AA2F7, 30);
         GradientDrawable l2 = ringLayer(4, RING, 24);
-        GradientDrawable l3 = ringLayer(1, 0x66C9DAFF, 20);
+        GradientDrawable l3 = ringLayer(1, 0x66CFE3FF, 20);
         LayerDrawable ld = new LayerDrawable(new Drawable[]{l0, l1, l2, l3});
         ld.setLayerInset(1, Math.round(6 * u), Math.round(6 * u), Math.round(6 * u), Math.round(6 * u));
         ld.setLayerInset(2, Math.round(12 * u), Math.round(12 * u), Math.round(12 * u), Math.round(12 * u));
@@ -1222,28 +1235,28 @@ public class MainActivity extends Activity {
             // base
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(new android.graphics.LinearGradient(0, 0, 0, h,
-                    new int[]{0xFF030609, 0xFF080C15, 0xFF050A1A}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+                    new int[]{0xFF080F21, 0xFF0A142B, 0xFF0C1836}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, w, h, paint);
             // floor glow
             paint.setShader(new RadialGradient(0.72f * w, 1.05f * h, 0.65f * w,
-                    new int[]{0x4A1E40FF, 0x00000000}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+                    new int[]{0x4A7AA2F7, 0x00000000}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, w, h, paint);
 
             paint.setStyle(Paint.Style.STROKE);
             // soft halo, then the glass body, then satin highlights
-            band(canvas, 0f, 0.30f, 0x141E40FF, 0x2A2F6BFF, 0x1A4D8DFF);
-            band(canvas, 0f, 0.19f, 0x261E40FF, 0x472F6BFF, 0x334D8DFF);
-            band(canvas, 0f, 0.095f, 0x661E40FF, 0xB02F6BFF, 0x8087BCF5);
+            band(canvas, 0f, 0.30f, 0x147AA2F7, 0x2A7DCFFF, 0x1A9BC6FF);
+            band(canvas, 0f, 0.19f, 0x267AA2F7, 0x477DCFFF, 0x339BC6FF);
+            band(canvas, 0f, 0.095f, 0x667AA2F7, 0xB07DCFFF, 0x809BC6FF);
             band(canvas, -0.02f, 0.012f, 0x00FFFFFF, 0x99CFE3FF, 0x66CFE3FF);
             band(canvas, 0.012f, 0.004f, 0x00FFFFFF, 0x66FFFFFF, 0x33FFFFFF);
             // a second, thinner ribbon beside it
-            band(canvas, 0.085f, 0.03f, 0x331E40FF, 0x804D8DFF, 0x6687BCF5);
+            band(canvas, 0.085f, 0.03f, 0x337AA2F7, 0x807DCFFF, 0x669BC6FF);
             band(canvas, 0.077f, 0.003f, 0x00FFFFFF, 0x55CFE3FF, 0x44CFE3FF);
 
             // left scrim keeps headlines readable
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(new android.graphics.LinearGradient(0, 0, w, 0,
-                    new int[]{0xF0030609, 0xB8030609, 0x14030609, 0x00030609},
+                    new int[]{0xF0080F21, 0xB8080F21, 0x14080F21, 0x00080F21},
                     new float[]{0f, 0.40f, 0.78f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, w, h, paint);
             paint.setShader(null);
@@ -1257,6 +1270,7 @@ public class MainActivity extends Activity {
         static final int HOME = 2;
         static final int CHEVRON = 3;
         static final int PLAY = 4;
+        static final int HEART = 5;
 
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF box = new RectF();
@@ -1328,6 +1342,20 @@ public class MainActivity extends Activity {
                     path.moveTo(5f * u, 8.5f * u);
                     path.lineTo(12f * u, 15.5f * u);
                     path.lineTo(19f * u, 8.5f * u);
+                    canvas.drawPath(path, paint);
+                    break;
+                }
+                case HEART: {
+                    paint.setStyle(Paint.Style.FILL);
+                    path.reset();
+                    path.moveTo(12f * u, 21f * u);
+                    path.cubicTo(12f * u, 21f * u, 3f * u, 14.7f * u, 3f * u, 8.9f * u);
+                    path.cubicTo(3f * u, 5.6f * u, 5.6f * u, 3.5f * u, 8.1f * u, 3.5f * u);
+                    path.cubicTo(10f * u, 3.5f * u, 11.3f * u, 4.6f * u, 12f * u, 5.8f * u);
+                    path.cubicTo(12.7f * u, 4.6f * u, 14f * u, 3.5f * u, 15.9f * u, 3.5f * u);
+                    path.cubicTo(18.4f * u, 3.5f * u, 21f * u, 5.6f * u, 21f * u, 8.9f * u);
+                    path.cubicTo(21f * u, 14.7f * u, 12f * u, 21f * u, 12f * u, 21f * u);
+                    path.close();
                     canvas.drawPath(path, paint);
                     break;
                 }

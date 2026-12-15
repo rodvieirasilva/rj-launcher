@@ -4,6 +4,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.os.SystemClock;
@@ -39,17 +41,21 @@ final class RjSplash extends View {
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint deco = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint heart = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint logo = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint caption = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Typeface script = Typeface.create("cursive", Typeface.NORMAL);
+    private final Path heartPath = new Path();
+    private final Typeface script;
 
     private long start;
     private boolean started;
+    private Shader bgShader;
+    private Shader glowShader;
 
     RjSplash(Context context) {
         super(context);
+        // Omarchy's shell font, same as the setup-asus configs use.
+        script = Typeface.createFromAsset(context.getAssets(), "fonts/JetBrainsMonoNerdFont-Regular.ttf");
         fill.setColor(BG);
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setColor(SKY);
@@ -58,8 +64,16 @@ final class RjSplash extends View {
         logo.setTextAlign(Paint.Align.CENTER);
         caption.setColor(MUTED);
         caption.setTextAlign(Paint.Align.CENTER);
-        caption.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        caption.setLetterSpacing(0.28f);
+        caption.setTypeface(script);
+        // Unit heart centered at (0, 0), bounds roughly [-0.5, 0.5] in x and y.
+        heartPath.moveTo(0f, 0.45f);
+        heartPath.cubicTo(0f, 0.45f, -0.50f, 0.12f, -0.50f, -0.18f);
+        heartPath.cubicTo(-0.50f, -0.36f, -0.36f, -0.48f, -0.22f, -0.48f);
+        heartPath.cubicTo(-0.11f, -0.48f, -0.04f, -0.42f, 0f, -0.35f);
+        heartPath.cubicTo(0.04f, -0.42f, 0.11f, -0.48f, 0.22f, -0.48f);
+        heartPath.cubicTo(0.36f, -0.48f, 0.50f, -0.36f, 0.50f, -0.18f);
+        heartPath.cubicTo(0.50f, 0.12f, 0f, 0.45f, 0f, 0.45f);
+        heartPath.close();
     }
 
     private float dp(float v) {
@@ -70,6 +84,20 @@ final class RjSplash extends View {
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         postInvalidateOnAnimation();
+    }
+
+    @Override
+    protected void onSizeChanged(int nw, int nh, int ow, int oh) {
+        float w = nw;
+        float h = nh;
+        float unit = Math.min(w, h);
+        // Same navy as the launcher backdrop, with a soft RJ glow behind the logo.
+        bgShader = new LinearGradient(0, 0, 0, h,
+                new int[]{0xFF0A142B, 0xFF080F21, 0xFF050A15},
+                new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+        glowShader = new RadialGradient(w / 2f, h / 2f, unit * 0.55f,
+                new int[]{0x337DCFFF, 0x117AA2F7, 0x00000000},
+                new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
     }
 
     @Override
@@ -84,27 +112,34 @@ final class RjSplash extends View {
         long t = SystemClock.uptimeMillis() - start;
         float w = getWidth();
         float h = getHeight();
+        fill.setShader(bgShader);
         canvas.drawRect(0, 0, w, h, fill);
+        fill.setShader(glowShader);
+        canvas.drawRect(0, 0, w, h, fill);
+        fill.setShader(null);
 
         float cx = w / 2f;
         float cy = h / 2f;
         float unit = Math.min(w, h);
 
-        // Hearts drifting upward behind the logo.
-        deco.setTextAlign(Paint.Align.CENTER);
+        // Hearts drifting upward behind the logo (vector Path so they stay blue, never color emoji).
         for (int i = 0; i < HEARTS.length; i++) {
-            float[] heart = HEARTS[i];
-            float cycle = heart[2] * 1000f;
-            float p = ((t + heart[3] * 1000f) % cycle) / cycle;
+            float[] hSpec = HEARTS[i];
+            float cycle = hSpec[2] * 1000f;
+            float p = ((t + hSpec[3] * 1000f) % cycle) / cycle;
             float alpha = p < 0.12f ? p / 0.12f * 0.75f
                     : p < 0.70f ? 0.55f
                     : (1f - p) / 0.30f * 0.55f;
             if (alpha <= 0) continue;
             deco.setColor(i % 2 == 0 ? SAPPHIRE : SKY);
             deco.setAlpha((int) (alpha * 255));
-            deco.setTextSize(unit * heart[1]);
+            float hs = unit * hSpec[1];
             float y = h * (1.08f - p * 1.16f);
-            canvas.drawText("\u2665", w * heart[0], y, deco);
+            canvas.save();
+            canvas.translate(w * hSpec[0], y);
+            canvas.scale(hs, hs);
+            canvas.drawPath(heartPath, deco);
+            canvas.restore();
         }
 
         // Expanding bubbles around the heart.
@@ -115,40 +150,36 @@ final class RjSplash extends View {
             canvas.drawCircle(cx, cy, r, stroke);
         }
 
-        // R ♥ J logo: the heart is half the letter size and beats.
+        // R ♥ J logo: vector heart at half the letter size, beating symmetrically.
         logo.setTextSize(unit * 0.22f);
         if (logo.getShader() == null) {
             logo.setShader(new LinearGradient(cx - unit * 0.2f, cy - unit * 0.12f,
                     cx + unit * 0.2f, cy + unit * 0.12f, SKY, SAPPHIRE, Shader.TileMode.CLAMP));
         }
-        heart.set(logo);
-        heart.setTextSize(logo.getTextSize() * 0.5f);
         Paint.FontMetrics fm = logo.getFontMetrics();
         float base = cy - (fm.ascent + fm.descent) / 2f;
-        Paint.FontMetrics hfm = heart.getFontMetrics();
-        float heartBase = cy - (hfm.ascent + hfm.descent) / 2f;
         float rW = logo.measureText("R");
-        float hW = heart.measureText("\u2665");
+        float hW = logo.getTextSize() * 0.48f;
         float jW = logo.measureText("J");
-        float gap = unit * 0.02f;
-        float total = rW + hW + jW + gap * 4;
+        float gap = unit * 0.028f;
+        float total = rW + hW + jW + gap * 2f;
         float x = cx - total / 2f;
         canvas.drawText("R", x + rW / 2f, base, logo);
         x += rW + gap;
 
         float beat = beatScale(t % BEAT_MS / (float) BEAT_MS);
         canvas.save();
-        canvas.scale(beat, beat, x + hW / 2f, cy);
-        canvas.drawText("\u2665", x + hW / 2f, heartBase, heart);
+        canvas.translate(x + hW / 2f, cy);
+        canvas.scale(hW * beat, hW * beat);
+        canvas.drawPath(heartPath, logo);
         canvas.restore();
         x += hW + gap;
         canvas.drawText("J", x + jW / 2f, base, logo);
 
-        // Caption with animated dots.
-        caption.setTextSize(unit * 0.016f);
+        // Just the animated loading dots under the logo.
+        caption.setTextSize(unit * 0.022f);
         String dots = t / 400 % 4 == 0 ? "" : t / 400 % 4 == 1 ? "." : t / 400 % 4 == 2 ? ".." : "...";
-        canvas.drawText("RJ LAUNCHER", cx, cy + unit * 0.20f, caption);
-        canvas.drawText(dots, cx, cy + unit * 0.24f, caption);
+        canvas.drawText(dots, cx, cy + unit * 0.20f, caption);
 
         postInvalidateOnAnimation();
     }
