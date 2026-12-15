@@ -254,7 +254,6 @@ public class MainActivity extends Activity {
                         "com.android.tv.settings.MainSettings")),
         };
         for (Intent i : attempts) {
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             try {
                 startActivity(i);
                 return;
