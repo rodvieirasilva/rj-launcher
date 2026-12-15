@@ -8,6 +8,7 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.ViewGroup;
 
 /**
  * RJ romantic splash: the R♥J logo in a blue gradient with a beating heart,
@@ -26,6 +27,7 @@ final class RjSplash extends View {
 
     private static final long BEAT_MS = 1600;   // heart cycle
     private static final long BUBBLE_MS = 3200; // bubble cycle
+    private static final long SHOW_MS = 2200;   // visible time before fading out
 
     // Hearts drifting upward: x fraction, size fraction, cycle seconds, delay seconds.
     private static final float[][] HEARTS = {
@@ -37,12 +39,14 @@ final class RjSplash extends View {
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint deco = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint heart = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint logo = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint caption = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Typeface script = Typeface.create("cursive", Typeface.NORMAL);
 
     private long start;
+    private boolean started;
 
     RjSplash(Context context) {
         super(context);
@@ -65,12 +69,18 @@ final class RjSplash extends View {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        start = SystemClock.uptimeMillis();
         postInvalidateOnAnimation();
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
+        // The box can take seconds to show its first frame: start the clock
+        // (and the fade-out) only once the splash is actually visible.
+        if (!started) {
+            started = true;
+            start = SystemClock.uptimeMillis();
+            postDelayed(this::dismiss, SHOW_MS);
+        }
         long t = SystemClock.uptimeMillis() - start;
         float w = getWidth();
         float h = getHeight();
@@ -105,16 +115,20 @@ final class RjSplash extends View {
             canvas.drawCircle(cx, cy, r, stroke);
         }
 
-        // R ♥ J logo, the heart beating.
+        // R ♥ J logo: the heart is half the letter size and beats.
         logo.setTextSize(unit * 0.22f);
         if (logo.getShader() == null) {
             logo.setShader(new LinearGradient(cx - unit * 0.2f, cy - unit * 0.12f,
                     cx + unit * 0.2f, cy + unit * 0.12f, SKY, SAPPHIRE, Shader.TileMode.CLAMP));
         }
+        heart.set(logo);
+        heart.setTextSize(logo.getTextSize() * 0.5f);
         Paint.FontMetrics fm = logo.getFontMetrics();
         float base = cy - (fm.ascent + fm.descent) / 2f;
+        Paint.FontMetrics hfm = heart.getFontMetrics();
+        float heartBase = cy - (hfm.ascent + hfm.descent) / 2f;
         float rW = logo.measureText("R");
-        float hW = logo.measureText("\u2665");
+        float hW = heart.measureText("\u2665");
         float jW = logo.measureText("J");
         float gap = unit * 0.02f;
         float total = rW + hW + jW + gap * 4;
@@ -125,7 +139,7 @@ final class RjSplash extends View {
         float beat = beatScale(t % BEAT_MS / (float) BEAT_MS);
         canvas.save();
         canvas.scale(beat, beat, x + hW / 2f, cy);
-        canvas.drawText("\u2665", x + hW / 2f, base, logo);
+        canvas.drawText("\u2665", x + hW / 2f, heartBase, heart);
         canvas.restore();
         x += hW + gap;
         canvas.drawText("J", x + jW / 2f, base, logo);
@@ -137,6 +151,14 @@ final class RjSplash extends View {
         canvas.drawText(dots, cx, cy + unit * 0.24f, caption);
 
         postInvalidateOnAnimation();
+    }
+
+    private void dismiss() {
+        animate().alpha(0f).setDuration(450).withEndAction(() -> {
+            if (getParent() instanceof ViewGroup) {
+                ((ViewGroup) getParent()).removeView(this);
+            }
+        }).start();
     }
 
     /** 1 → 1.18 → 1 → 1.1 → 1 over the cycle, like the CSS keyframes. */

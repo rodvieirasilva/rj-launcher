@@ -86,6 +86,7 @@ public class MainActivity extends Activity {
     private static final PathInterpolator EXIT = new PathInterpolator(0.4f, 0f, 1f, 1f);
 
     private static final int N = Pins.ALL.length; // featured cards
+    private static final String SPLASH_DEMO = "app.mibox.launcher.splash.demo";
     private static final int COLS = 6;
     private static final int MAX_APPS = 120;
     private static final float FOCUS_SCALE = 1.06f;
@@ -164,17 +165,13 @@ public class MainActivity extends Activity {
         showSplash();
     }
 
-    /** RJ splash on cold start: fades out after a couple of seconds. */
+    /** RJ splash on cold start: fades out by itself once it has been visible. */
     private void showSplash() {
-        final RjSplash splash = new RjSplash(this);
+        for (int i = 0; i < root.getChildCount(); i++) {
+            if (root.getChildAt(i) instanceof RjSplash) return; // already showing
+        }
+        RjSplash splash = new RjSplash(this);
         root.addView(splash, new FrameLayout.LayoutParams(MATCH, MATCH));
-        splash.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                splash.animate().alpha(0f).setDuration(450)
-                        .withEndAction(() -> root.removeView(splash)).start();
-            }
-        }, 2200);
     }
 
     @Override
@@ -261,6 +258,15 @@ public class MainActivity extends Activity {
         }
         Collections.sort(all, (a, b) -> a.label.compareToIgnoreCase(b.label));
 
+        // A fake app that only shows the RJ splash, so it can be seen and tested.
+        ResolveInfo self = pm.resolveActivity(new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
+                .setPackage(getPackageName()), 0);
+        if (self != null) {
+            all.add(new AppEntry("RJ Splash", SPLASH_DEMO,
+                    new ComponentName(SPLASH_DEMO, self.activityInfo.name), self));
+        }
+
         for (int i = 0; i < N; i++) {
             pinned[i] = Pins.match(Pins.ALL[i], all);
         }
@@ -313,6 +319,10 @@ public class MainActivity extends Activity {
     private void launch(final AppEntry e) {
         if (e == null) {
             Toast.makeText(this, R.string.not_installed, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (SPLASH_DEMO.equals(e.pkg)) {
+            showSplash();
             return;
         }
         Intent i = new Intent(Intent.ACTION_MAIN);
