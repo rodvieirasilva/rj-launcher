@@ -1199,9 +1199,22 @@ public class MainActivity extends Activity {
      * (no bitmaps, no blur filters). A dark scrim on the left keeps text readable. Drawn once.
      */
     private static final class RibbonBackdrop extends View {
+        // Faint static blue hearts: {xFrac, yFrac, sizeFracOfH, alpha}
+        private static final float[][] HEARTS = {
+                {0.48f, 0.16f, 0.022f, 0.10f},
+                {0.58f, 0.42f, 0.016f, 0.12f},
+                {0.66f, 0.72f, 0.026f, 0.09f},
+                {0.76f, 0.60f, 0.018f, 0.11f},
+                {0.89f, 0.56f, 0.020f, 0.08f},
+                {0.93f, 0.74f, 0.014f, 0.12f},
+                {0.72f, 0.88f, 0.015f, 0.10f},
+        };
+
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint markPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path ribbon = new Path();
         private final Path shifted = new Path();
+        private final Path heartPath = new Path();
         private float w;
         private float h;
 
@@ -1210,6 +1223,17 @@ public class MainActivity extends Activity {
             setWillNotDraw(false);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
+            markPaint.setTypeface(Typeface.createFromAsset(context.getAssets(), "fonts/JetBrainsMonoNerdFont-Regular.ttf"));
+            markPaint.setTextAlign(Paint.Align.CENTER);
+            // Unit heart centered at (0, 0), bounds roughly [-0.5, 0.5]
+            heartPath.moveTo(0f, 0.45f);
+            heartPath.cubicTo(0f, 0.45f, -0.50f, 0.12f, -0.50f, -0.18f);
+            heartPath.cubicTo(-0.50f, -0.36f, -0.36f, -0.48f, -0.22f, -0.48f);
+            heartPath.cubicTo(-0.11f, -0.48f, -0.04f, -0.42f, 0f, -0.35f);
+            heartPath.cubicTo(0.04f, -0.42f, 0.11f, -0.48f, 0.22f, -0.48f);
+            heartPath.cubicTo(0.36f, -0.48f, 0.50f, -0.36f, 0.50f, -0.18f);
+            heartPath.cubicTo(0.50f, 0.12f, 0f, 0.45f, 0f, 0.45f);
+            heartPath.close();
         }
 
         @Override
@@ -1260,6 +1284,42 @@ public class MainActivity extends Activity {
                     new float[]{0f, 0.40f, 0.78f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, w, h, paint);
             paint.setShader(null);
+
+            // faint static blue hearts along the open right side
+            for (int i = 0; i < HEARTS.length; i++) {
+                float[] hs = HEARTS[i];
+                paint.setColor(i % 2 == 0 ? BLUE : RING);
+                paint.setAlpha(Math.round(hs[3] * 255));
+                float sz = hs[2] * h;
+                canvas.save();
+                canvas.translate(hs[0] * w, hs[1] * h);
+                canvas.scale(sz, sz);
+                canvas.drawPath(heartPath, paint);
+                canvas.restore();
+            }
+
+            // subtle R ♥ J watermark in the bottom-right corner
+            float wmY = 0.87f * h;
+            float wmX = 0.87f * w;
+            markPaint.setTextSize(0.068f * h);
+            markPaint.setColor(RING);
+            markPaint.setAlpha(24);
+            Paint.FontMetrics fm = markPaint.getFontMetrics();
+            float base = wmY - (fm.ascent + fm.descent) / 2f;
+            float rW = markPaint.measureText("R");
+            float hW = markPaint.getTextSize() * 0.46f;
+            float jW = markPaint.measureText("J");
+            float gap = 0.012f * h;
+            float x = wmX - (rW + hW + jW + gap * 2f) / 2f;
+            canvas.drawText("R", x + rW / 2f, base, markPaint);
+            x += rW + gap;
+            canvas.save();
+            canvas.translate(x + hW / 2f, wmY);
+            canvas.scale(hW, hW);
+            canvas.drawPath(heartPath, markPaint);
+            canvas.restore();
+            x += hW + gap;
+            canvas.drawText("J", x + jW / 2f, base, markPaint);
         }
     }
 
