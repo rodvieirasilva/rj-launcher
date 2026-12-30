@@ -1,6 +1,5 @@
 package app.mibox.launcher.config;
 
-import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -215,181 +214,16 @@ public final class LauncherConfig {
 
     /** Public/redacted view safe to expose over REST API and MCP (never contains passwords or tokens). */
     public JSONObject toPublicJson() throws JSONException {
-        JSONObject o = new JSONObject();
-        o.put("apiEnabled", apiEnabled);
-        o.put("apiPort", apiPort);
-        o.put("apiAuthEnabled", hasApiAuth());
-        o.put("httpSocketTimeoutMs", httpSocketTimeoutMs);
-        o.put("httpWorkerThreads", httpWorkerThreads);
-        o.put("httpMaxQueue", httpMaxQueue);
-        o.put("httpMaxBodyBytes", httpMaxBodyBytes);
-
-        o.put("otlpEnabled", otlpEnabled);
-        o.put("otlpEndpoint", otlpEndpoint);
-        o.put("otlpHostHeader", otlpHostHeader);
-        o.put("otlpAuthConfigured", hasOtlpCredentials());
-        o.put("hostName", hostName);
-        o.put("environment", environment);
-        o.put("otlpIntervalSec", otlpIntervalSec);
-        o.put("otlpConnectTimeoutMs", otlpConnectTimeoutMs);
-        o.put("otlpReadTimeoutMs", otlpReadTimeoutMs);
-        o.put("otlpMaxBackoffSec", otlpMaxBackoffSec);
-
-        o.put("autoUpdateEnabled", autoUpdateEnabled);
-        o.put("autoUpdateAutoInstall", autoUpdateAutoInstall);
-        o.put("autoUpdateRepo", autoUpdateRepo);
-        o.put("autoUpdateCheckIntervalHours", autoUpdateCheckIntervalHours);
-        o.put("updateApiBaseUrl", updateApiBaseUrl);
-        o.put("updateConnectTimeoutMs", updateConnectTimeoutMs);
-        o.put("updateReadTimeoutMs", updateReadTimeoutMs);
-        o.put("updateMaxRedirects", updateMaxRedirects);
-
-        o.put("apkMaxBytes", apkMaxBytes);
-        o.put("apkConnectTimeoutMs", apkConnectTimeoutMs);
-        o.put("apkReadTimeoutMs", apkReadTimeoutMs);
-        o.put("apkMaxRedirects", apkMaxRedirects);
-
-        o.put("maxAssetUploadBytes", maxAssetUploadBytes);
-        o.put("maxPluginUploadBytes", maxPluginUploadBytes);
-        o.put("maxApps", maxApps);
-        o.put("maxPins", maxPins);
-        o.put("maxHidden", maxHidden);
-        o.put("mediaMaxWidth", mediaMaxWidth);
-        o.put("mediaMaxHeight", mediaMaxHeight);
-
-        o.put("theme", theme);
-        o.put("themeOverrides", parsedThemeOverrides());
-        o.put("allowLocalDexPlugins", allowLocalDexPlugins);
-        o.put("splashEnabled", splashEnabled);
-        o.put("splashDurationMs", splashDurationMs);
-        o.put("splashTitle", splashTitle);
-        o.put("splashSubtitle", splashSubtitle);
-        o.put("showClock", showClock);
-        o.put("headerTitle", headerTitle);
-        o.put("appsTitle", appsTitle);
-        o.put("settingsTitle", settingsTitle);
-        o.put("watermarkText", watermarkText);
-        o.put("shelfScale", shelfScale);
-        o.put("logLevel", logLevel);
-
-        o.put("pins", new JSONArray(pinnedPackages));
-        o.put("hidden", new JSONArray(hiddenPackages));
-        JSONArray managed = new JSONArray();
-        for (ManagedAppSpec spec : managedApps) {
-            managed.put(spec.toJson());
-        }
-        o.put("managedApps", managed);
-        return o;
+        return LauncherConfigCodec.toPublicJson(this);
     }
 
     /** Full serialization for local app-private persistence only. */
     public JSONObject toStorageJson() throws JSONException {
-        JSONObject o = toPublicJson();
-        o.put("apiToken", apiToken);
-        o.put("otlpUser", otlpUser);
-        o.put("otlpPassword", otlpPassword);
-        return o;
+        return LauncherConfigCodec.toStorageJson(this);
     }
 
     public static LauncherConfig fromStorageJson(JSONObject o, LauncherConfig defaults) {
-        if (o == null) return defaults;
-        Builder b = defaults.toBuilder();
-        if (o.has("apiEnabled")) b.apiEnabled(o.optBoolean("apiEnabled", defaults.apiEnabled));
-        if (o.has("apiPort")) b.apiPort(o.optInt("apiPort", defaults.apiPort));
-        if (o.has("apiToken")) b.apiToken(o.optString("apiToken", defaults.apiToken));
-        if (o.has("httpSocketTimeoutMs")) b.httpSocketTimeoutMs(o.optInt("httpSocketTimeoutMs", defaults.httpSocketTimeoutMs));
-        if (o.has("httpWorkerThreads")) b.httpWorkerThreads(o.optInt("httpWorkerThreads", defaults.httpWorkerThreads));
-        if (o.has("httpMaxQueue")) b.httpMaxQueue(o.optInt("httpMaxQueue", defaults.httpMaxQueue));
-        if (o.has("httpMaxBodyBytes")) b.httpMaxBodyBytes(o.optInt("httpMaxBodyBytes", defaults.httpMaxBodyBytes));
-        if (o.has("otlpEnabled")) b.otlpEnabled(o.optBoolean("otlpEnabled", defaults.otlpEnabled));
-        if (o.has("otlpEndpoint")) b.otlpEndpoint(o.optString("otlpEndpoint", defaults.otlpEndpoint));
-        if (o.has("otlpHostHeader")) b.otlpHostHeader(o.optString("otlpHostHeader", defaults.otlpHostHeader));
-        if (o.has("otlpUser")) b.otlpUser(o.optString("otlpUser", defaults.otlpUser));
-        if (o.has("otlpPassword")) b.otlpPassword(o.optString("otlpPassword", defaults.otlpPassword));
-        if (o.has("hostName")) b.hostName(o.optString("hostName", defaults.hostName));
-        if (o.has("environment")) b.environment(o.optString("environment", defaults.environment));
-        if (o.has("otlpIntervalSec")) b.otlpIntervalSec(o.optInt("otlpIntervalSec", defaults.otlpIntervalSec));
-        if (o.has("otlpConnectTimeoutMs")) b.otlpConnectTimeoutMs(o.optInt("otlpConnectTimeoutMs", defaults.otlpConnectTimeoutMs));
-        if (o.has("otlpReadTimeoutMs")) b.otlpReadTimeoutMs(o.optInt("otlpReadTimeoutMs", defaults.otlpReadTimeoutMs));
-        if (o.has("otlpMaxBackoffSec")) b.otlpMaxBackoffSec(o.optInt("otlpMaxBackoffSec", defaults.otlpMaxBackoffSec));
-        if (o.has("autoUpdateEnabled")) {
-            b.autoUpdateEnabled(o.optBoolean("autoUpdateEnabled", defaults.autoUpdateEnabled));
-        }
-        if (o.has("autoUpdateAutoInstall")) {
-            b.autoUpdateAutoInstall(o.optBoolean("autoUpdateAutoInstall", defaults.autoUpdateAutoInstall));
-        }
-        if (o.has("autoUpdateRepo")) {
-            b.autoUpdateRepo(o.optString("autoUpdateRepo", defaults.autoUpdateRepo));
-        }
-        if (o.has("autoUpdateCheckIntervalHours")) {
-            b.autoUpdateCheckIntervalHours(
-                    o.optInt("autoUpdateCheckIntervalHours", defaults.autoUpdateCheckIntervalHours));
-        }
-        if (o.has("updateApiBaseUrl")) b.updateApiBaseUrl(o.optString("updateApiBaseUrl", defaults.updateApiBaseUrl));
-        if (o.has("updateConnectTimeoutMs")) b.updateConnectTimeoutMs(o.optInt("updateConnectTimeoutMs", defaults.updateConnectTimeoutMs));
-        if (o.has("updateReadTimeoutMs")) b.updateReadTimeoutMs(o.optInt("updateReadTimeoutMs", defaults.updateReadTimeoutMs));
-        if (o.has("updateMaxRedirects")) b.updateMaxRedirects(o.optInt("updateMaxRedirects", defaults.updateMaxRedirects));
-        if (o.has("apkMaxBytes")) b.apkMaxBytes(o.optLong("apkMaxBytes", defaults.apkMaxBytes));
-        if (o.has("apkConnectTimeoutMs")) b.apkConnectTimeoutMs(o.optInt("apkConnectTimeoutMs", defaults.apkConnectTimeoutMs));
-        if (o.has("apkReadTimeoutMs")) b.apkReadTimeoutMs(o.optInt("apkReadTimeoutMs", defaults.apkReadTimeoutMs));
-        if (o.has("apkMaxRedirects")) b.apkMaxRedirects(o.optInt("apkMaxRedirects", defaults.apkMaxRedirects));
-        if (o.has("maxAssetUploadBytes")) b.maxAssetUploadBytes(o.optInt("maxAssetUploadBytes", defaults.maxAssetUploadBytes));
-        if (o.has("maxPluginUploadBytes")) b.maxPluginUploadBytes(o.optInt("maxPluginUploadBytes", defaults.maxPluginUploadBytes));
-        if (o.has("maxApps")) b.maxApps(o.optInt("maxApps", defaults.maxApps));
-        if (o.has("maxPins")) b.maxPins(o.optInt("maxPins", defaults.maxPins));
-        if (o.has("maxHidden")) b.maxHidden(o.optInt("maxHidden", defaults.maxHidden));
-        if (o.has("mediaMaxWidth")) b.mediaMaxWidth(o.optInt("mediaMaxWidth", defaults.mediaMaxWidth));
-        if (o.has("mediaMaxHeight")) b.mediaMaxHeight(o.optInt("mediaMaxHeight", defaults.mediaMaxHeight));
-        if (o.has("theme")) b.theme(o.optString("theme", defaults.theme));
-        if (o.has("themeOverrides")) {
-            JSONObject ov = o.optJSONObject("themeOverrides");
-            b.themeOverridesJson(ov != null && ov.length() > 0 ? ov.toString() : "");
-        }
-        if (o.has("allowLocalDexPlugins")) {
-            b.allowLocalDexPlugins(o.optBoolean("allowLocalDexPlugins", defaults.allowLocalDexPlugins));
-        }
-        if (o.has("splashEnabled")) b.splashEnabled(o.optBoolean("splashEnabled", defaults.splashEnabled));
-        if (o.has("splashDurationMs")) b.splashDurationMs(o.optInt("splashDurationMs", defaults.splashDurationMs));
-        if (o.has("splashTitle")) b.splashTitle(o.optString("splashTitle", defaults.splashTitle));
-        if (o.has("splashSubtitle")) b.splashSubtitle(o.optString("splashSubtitle", defaults.splashSubtitle));
-        if (o.has("showClock")) b.showClock(o.optBoolean("showClock", defaults.showClock));
-        if (o.has("headerTitle")) b.headerTitle(o.optString("headerTitle", defaults.headerTitle));
-        if (o.has("appsTitle")) b.appsTitle(o.optString("appsTitle", defaults.appsTitle));
-        if (o.has("settingsTitle")) b.settingsTitle(o.optString("settingsTitle", defaults.settingsTitle));
-        if (o.has("watermarkText")) b.watermarkText(o.optString("watermarkText", defaults.watermarkText));
-        if (o.has("shelfScale")) b.shelfScale((float) o.optDouble("shelfScale", defaults.shelfScale));
-        if (o.has("logLevel")) b.logLevel(o.optString("logLevel", defaults.logLevel));
-        if (o.has("pins")) b.pinnedPackages(readStringList(o.optJSONArray("pins")));
-        if (o.has("hidden")) b.hiddenPackages(readStringList(o.optJSONArray("hidden")));
-        if (o.has("managedApps")) b.managedApps(readManagedApps(o.optJSONArray("managedApps")));
-        return b.build();
-    }
-
-    private static List<ManagedAppSpec> readManagedApps(JSONArray arr) {
-        List<ManagedAppSpec> list = new ArrayList<>();
-        if (arr == null) return list;
-        for (int i = 0; i < arr.length(); i++) {
-            JSONObject obj = arr.optJSONObject(i);
-            if (obj == null) continue;
-            try {
-                list.add(ManagedAppSpec.fromJson(obj));
-            } catch (IllegalArgumentException ignored) {
-                // skip corrupt saved entry
-            }
-        }
-        return list;
-    }
-
-    private static List<String> readStringList(JSONArray arr) {
-        List<String> list = new ArrayList<>();
-        if (arr == null) return list;
-        for (int i = 0; i < arr.length(); i++) {
-            String v = arr.optString(i, "").trim();
-            if (!v.isEmpty() && !list.contains(v)) {
-                list.add(v);
-            }
-        }
-        return list;
+        return LauncherConfigCodec.fromStorageJson(o, defaults);
     }
 
     private static int clamp(int value, int min, int max) {

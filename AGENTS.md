@@ -12,16 +12,16 @@ Conventions, layout, commands, and guardrails for coding agents working in `rj-l
 ## Package Layout
 - `app/src/main/java/app/mibox/launcher/`
   - `MainActivity.java`, `RjSplash.java`, `Pins.java`, `AppEntry.java` — TV home screen & splash
-  - `config/` — `LauncherConfig` (immutable), `ConfigStore` (atomic app-private persistence)
+  - `config/` — `LauncherConfig` (immutable), `LauncherConfigCodec`, `ManagedAppSpec`, `ConfigStore` (atomic app-private persistence)
   - `core/` — `BuildMetadata`, `AppLogger` (MDC + redaction), `UrlValidator` (SSRF/traversal guards)
-  - `domain/` — pure-JVM DTOs (`AppSummary`, `DeviceSnapshot`, `TelemetryStatus`), `LauncherState`, `LauncherController`
+  - `domain/` — pure-JVM DTOs (`AppSummary`, `DeviceSnapshot`, `TelemetryStatus`, `UpdateStatus`), `LauncherState`, `ConfigPatchValidator`, `LauncherController`
   - `telemetry/` — `ProcStatParser`, `OtlpPayloadBuilder`, `PrometheusFormatter`, `HostMetricsCollector`, `OtlpReporter`
-  - `server/` — `HttpRequest`, `HttpResponse`, `AuthGuard`, `ServerMetrics`, `OpenApiGenerator`, `ApiRouter`, `McpHandler`, `EmbeddedHttpServer` (`NanoHTTPD`), `SuperLauncherService`
+  - `server/` — `HttpRequest`, `HttpResponse`, `AuthGuard`, `ServerMetrics`, `OpenApiGenerator`, `ApiRouteCatalog`, `ThemeApiHandler`, `ApiRouter`, `McpToolSchemas`, `McpHandler`, `EmbeddedHttpServer` (`NanoHTTPD`), `AndroidAppBridge`, `SuperLauncherService`
   - `installer/` — `ApkDownloader`, `ApkInstaller`, `InstallResultReceiver`
-  - `updater/` — `SemVer`, `GitHubReleaseParser`, `UpdateChecker`, `AutoUpdateManager`
-  - `theme/` — `ThemeTokens`, `BuiltInThemes`, `ThemeRegistry`, `ThemeStore`
+  - `updater/` — `SemVer`, `GitHubReleaseParser`, `UpdateChecker`, `AutoUpdateManager`, `ManagedAppsUpdater`
+  - `theme/` — `ThemeTokens`, `ThemeTokensCodec`, `BuiltInThemes`, `ThemeAssetStore`, `ThemeSchemaBuilder`, `ThemeRegistry`, `ThemeStore`
   - `splash/` — `SplashPlugin`, `SplashPluginLoader`
-  - `ui/` — `Palette`, `Glyph`, `MediaDrawableLoader`, `RibbonBackdrop`, `TvToastOverlay`, `SuperSettingsOverlay`
+  - `ui/` — `Palette`, `Glyph`, `TvDrawables`, `ShelfLayout`, `AppCardView`, `AppActionsController`, `MediaDrawableLoader`, `RibbonBackdrop`, `TvToastOverlay`, `ThemeCardGrid`, `SuperSettingsOverlay`
 - `app/src/main/assets/` — `llms.txt`, `fonts/JetBrainsMonoNerdFont-Regular.ttf` (`openapi.json` is auto-generated at runtime from `ApiRouter`)
 - `app/src/test/java/` — pure-JVM JUnit 4 unit & embedded-server E2E tests
 - `scripts/` — `deploy-adb.sh`, `smoke-api.sh`

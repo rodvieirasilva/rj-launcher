@@ -1,9 +1,6 @@
 package app.mibox.launcher;
 
-import android.animation.ArgbEvaluator;
 import android.app.Activity;
-import android.app.ActivityManager;
-import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -11,30 +8,22 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.StrictMode;
-import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -52,17 +41,20 @@ import java.util.List;
 import app.mibox.launcher.config.ConfigStore;
 import app.mibox.launcher.config.LauncherConfig;
 import app.mibox.launcher.core.BuildMetadata;
-import app.mibox.launcher.domain.LauncherState;
 import app.mibox.launcher.server.SuperLauncherService;
 import app.mibox.launcher.splash.SplashPlugin;
 import app.mibox.launcher.splash.SplashPluginLoader;
 import app.mibox.launcher.theme.ThemeRegistry;
 import app.mibox.launcher.theme.ThemeStore;
 import app.mibox.launcher.theme.ThemeTokens;
+import app.mibox.launcher.ui.AppActionsController;
+import app.mibox.launcher.ui.AppCardView;
 import app.mibox.launcher.ui.Glyph;
 import app.mibox.launcher.ui.Palette;
 import app.mibox.launcher.ui.RibbonBackdrop;
+import app.mibox.launcher.ui.ShelfLayout;
 import app.mibox.launcher.ui.SuperSettingsOverlay;
+import app.mibox.launcher.ui.TvDrawables;
 import app.mibox.launcher.ui.TvToastOverlay;
 
 /**
@@ -114,6 +106,7 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
     private TextClock headerClock;
     private TvToastOverlay toastOverlay;
     private SuperSettingsOverlay settingsOverlay;
+    private AppActionsController appActions;
 
     private TextView heroTitle;
     private FrameLayout art;
@@ -131,8 +124,8 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
     private TextView count2;
     private final RingState ring1 = new RingState();
     private final RingState ring2 = new RingState();
-    private final List<Card> featured = new ArrayList<>();
-    private final List<Card> appCards = new ArrayList<>();
+    private final List<AppCardView> featured = new ArrayList<>();
+    private final List<AppCardView> appCards = new ArrayList<>();
 
     // data
     private final List<Pins.Pin> activePins = new ArrayList<>();
@@ -399,8 +392,8 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
         if (gearGlyph != null) gearGlyph.setColor(palette.ink);
         if (heroTitle != null) heroTitle.setTextColor(palette.ink);
         if (art != null) {
-            art.setForeground(rect(0x00000000, palette.heroRadiusDp, 1, palette.hair));
-            roundClip(art, px(palette.heroRadiusDp));
+            art.setForeground(TvDrawables.rect(0x00000000, px(palette.heroRadiusDp), 1, palette.hair));
+            TvDrawables.roundClip(art, px(palette.heroRadiusDp));
         }
         if (label2 != null) {
             String effectiveAppsTitle = !cfg.appsTitle.isEmpty() ? cfg.appsTitle : palette.appsTitle;
@@ -500,103 +493,12 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
     }
 
     private void openSystemSettings() {
-        Intent[] attempts = {
-                new Intent(Settings.ACTION_SETTINGS),
-                new Intent().setComponent(new ComponentName("com.android.tv.settings",
-                        "com.android.tv.settings.MainSettings")),
-        };
-        for (Intent i : attempts) {
-            try {
-                startActivity(i);
-                return;
-            } catch (Exception ignored) {
-                // try next
-            }
-        }
-        Toast.makeText(this, R.string.settings_failed, Toast.LENGTH_SHORT).show();
+        appActions.openSystemSettings();
     }
 
     private void showAppActionsDialog(final AppEntry entry, final boolean isPinnedCard) {
         if (entry == null || SPLASH_DEMO.equals(entry.pkg)) return;
-        final boolean running = isPackageRunning(entry.pkg);
-        final List<String> actions = new ArrayList<>();
-        actions.add(getString(R.string.app_action_launch));
-        actions.add(getString(isPinnedCard ? R.string.app_action_unpin : R.string.app_action_pin));
-        actions.add(getString(R.string.app_action_settings));
-        actions.add(getString(running ? R.string.app_action_force_stop_running : R.string.app_action_force_stop));
-        actions.add(getString(R.string.app_action_hide));
-        actions.add(getString(R.string.app_action_uninstall));
-        actions.add(getString(R.string.app_action_cancel));
-
-        new AlertDialog.Builder(this)
-                .setTitle(entry.label)
-                .setItems(actions.toArray(new String[0]), (dialog, which) -> {
-                    LauncherState state = new LauncherState(currentConfig, configStore::save);
-                    try {
-                        if (which == 0) {
-                            launch(entry);
-                        } else if (which == 1) {
-                            if (isPinnedCard) state.removePin(entry.pkg);
-                            else state.addPin(entry.pkg, null);
-                        } else if (which == 2) {
-                            openAppSettings(entry.pkg);
-                        } else if (which == 3) {
-                            forceStopApp(entry.pkg);
-                        } else if (which == 4) {
-                            state.toggleHidden(entry.pkg);
-                        } else if (which == 5) {
-                            Intent del = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + entry.pkg));
-                            del.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            startActivity(del);
-                        }
-                    } catch (Exception e) {
-                        Toast.makeText(this, e.getMessage(), Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .show();
-    }
-
-    private boolean isPackageRunning(String packageName) {
-        try {
-            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-            if (am == null) return false;
-            List<ActivityManager.RunningAppProcessInfo> procs = am.getRunningAppProcesses();
-            if (procs == null) return false;
-            for (ActivityManager.RunningAppProcessInfo info : procs) {
-                if (info.pkgList != null) {
-                    for (String p : info.pkgList) {
-                        if (packageName.equals(p)) return true;
-                    }
-                }
-            }
-        } catch (RuntimeException ignored) {
-            // restricted on newer API levels
-        }
-        return false;
-    }
-
-    private void openAppSettings(String packageName) {
-        Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + packageName));
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try {
-            startActivity(i);
-        } catch (Exception e) {
-            Toast.makeText(this, R.string.settings_failed, Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void forceStopApp(String packageName) {
-        try {
-            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-            if (am != null) {
-                am.killBackgroundProcesses(packageName);
-            }
-        } catch (RuntimeException ignored) {
-            // best effort
-        }
-        toastOverlay.show(getString(R.string.app_action_force_stop),
-                getString(R.string.app_force_stop_hint), 3500);
-        openAppSettings(packageName);
+        appActions.showDialog(entry, isPinnedCard, currentConfig, this::launch);
     }
 
     // ---------------------------------------------------------------- data
@@ -667,7 +569,9 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
 
         boolean focusWasInApps = false;
         View cf = getCurrentFocus();
-        if (cf != null && cf.getTag() instanceof Card && ((Card) cf.getTag()).shelf == 2) focusWasInApps = true;
+        if (cf != null && cf.getTag() instanceof AppCardView && ((AppCardView) cf.getTag()).shelf == 2) {
+            focusWasInApps = true;
+        }
 
         activePins.clear();
         activePins.addAll(resolvedPins);
@@ -764,6 +668,7 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
 
         toastOverlay = new TvToastOverlay(this, s);
         root.addView(toastOverlay, new FrameLayout.LayoutParams(MATCH, MATCH));
+        appActions = new AppActionsController(this, configStore, toastOverlay);
 
         settingsOverlay = new SuperSettingsOverlay(this, s, buildMetadata, themeRegistry,
                 new SuperSettingsOverlay.Callbacks() {
@@ -845,16 +750,16 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
         place(heroTitle, 150, 186, WRAP, WRAP);
 
         art = new FrameLayout(this);
-        art.setBackground(rect(palette.raised, 16, 0, 0));
-        art.setForeground(rect(0x00000000, 16, 1, palette.hair));
-        roundClip(art, px(16));
+        art.setBackground(TvDrawables.rect(palette.raised, px(16), 0, 0));
+        art.setForeground(TvDrawables.rect(0x00000000, px(16), 1, palette.hair));
+        TvDrawables.roundClip(art, px(16));
         artWash = new View(this);
         art.addView(artWash, new FrameLayout.LayoutParams(MATCH, MATCH));
         artImg = new ImageView(this);
         artImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
         art.addView(artImg, new FrameLayout.LayoutParams(MATCH, MATCH));
         artIconBox = new FrameLayout(this);
-        roundClip(artIconBox, Math.round(px(120) * 0.22f));
+        TvDrawables.roundClip(artIconBox, Math.round(px(120) * 0.22f));
         artIcon = new ImageView(this);
         artIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
         artIconBox.addView(artIcon, new FrameLayout.LayoutParams(MATCH, MATCH));
@@ -912,7 +817,7 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
         t.setFocusable(true);
         t.setClickable(true);
         t.setId(View.generateViewId());
-        hoverFocus(t);
+        TvDrawables.hoverFocus(t);
         t.setContentDescription(getString(desc));
         if (Build.VERSION.SDK_INT >= 26) t.setDefaultFocusHighlightEnabled(false);
         t.addView(glyph, new FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER));
@@ -950,16 +855,8 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
     }
 
     private LayerDrawable makeRailRingDrawable() {
-        int accRgb = palette.accent & 0x00FFFFFF;
-        GradientDrawable r0 = ringLayer(12, 0x26000000 | accRgb, 33);
-        GradientDrawable r1 = ringLayer(10, 0x4D000000 | accRgb, 27);
-        GradientDrawable r2 = ringLayer(4, palette.ring, 21);
-        GradientDrawable r3 = ringLayer(1, 0x66000000 | (palette.onText & 0x00FFFFFF), 17);
-        LayerDrawable rd = new LayerDrawable(new Drawable[]{r0, r1, r2, r3});
-        rd.setLayerInset(1, Math.round(6 * u), Math.round(6 * u), Math.round(6 * u), Math.round(6 * u));
-        rd.setLayerInset(2, Math.round(12 * u), Math.round(12 * u), Math.round(12 * u), Math.round(12 * u));
-        rd.setLayerInset(3, Math.round(16 * u), Math.round(16 * u), Math.round(16 * u), Math.round(16 * u));
-        return rd;
+        return TvDrawables.makeFocusRingDrawable(
+                palette, u, 33, 27, 21, 17, 0x66000000 | (palette.onText & 0x00FFFFFF));
     }
 
     private void updateRailOn() {
@@ -1019,7 +916,7 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
 
         gearBtn = new FrameLayout(this);
         gearBtn.setId(View.generateViewId());
-        hoverFocus(gearBtn);
+        TvDrawables.hoverFocus(gearBtn);
         gearBtn.setFocusable(true);
         gearBtn.setClickable(true);
         gearBtn.setContentDescription(getString(R.string.settings));
@@ -1058,144 +955,25 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
 
     // ---------------------------------------------------------------- cards
 
-    private final class Card {
-        final FrameLayout root;
-        final View wash;
-        final ImageView banner;
-        final FrameLayout iconBox;
-        final ImageView icon;
-        final TextView mono;
-        final Glyph glyph;
-        final TextView label;
-        final int w;
-        final int h;
-        final int shelf;
-        final int idx;
-        int x;
-        int y;
-
-        Card(int w, int h, float radiusDp, float iconDp, float labelDp, int shelf, int idx, boolean isOther) {
-            this.w = w;
-            this.h = h;
-            this.shelf = shelf;
-            this.idx = idx;
-            root = new FrameLayout(MainActivity.this);
-            root.setFocusable(true);
-            root.setClickable(true);
-            root.setLongClickable(true);
-            root.setId(View.generateViewId());
-            root.setTag(this);
-            hoverFocus(root);
-            if (Build.VERSION.SDK_INT >= 26) root.setDefaultFocusHighlightEnabled(false);
-            root.setClipChildren(true);
-            root.setBackground(rect(isOther ? palette.surface : palette.raised, radiusDp, 0, 0));
-            root.setForeground(rect(0x00000000, radiusDp, 1, isOther ? 0x2EFFFFFF : palette.hair));
-            roundClip(root, px(radiusDp));
-
-            wash = new View(MainActivity.this);
-            root.addView(wash, new FrameLayout.LayoutParams(MATCH, MATCH));
-            banner = new ImageView(MainActivity.this);
-            banner.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            banner.setVisibility(View.GONE);
-            root.addView(banner, new FrameLayout.LayoutParams(MATCH, MATCH));
-
-            int iconPx = px(iconDp);
-            iconBox = new FrameLayout(MainActivity.this);
-            roundClip(iconBox, Math.round(iconPx * 0.22f));
-            icon = new ImageView(MainActivity.this);
-            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            iconBox.addView(icon, new FrameLayout.LayoutParams(MATCH, MATCH));
-            FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER_HORIZONTAL);
-            ilp.topMargin = Math.round(h * 0.42f - iconPx / 2f);
-            root.addView(iconBox, ilp);
-
-            mono = text("", iconDp * 0.55f, palette.ink, true);
-            mono.setGravity(Gravity.CENTER);
-            FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER_HORIZONTAL);
-            mlp.topMargin = ilp.topMargin;
-            mono.setVisibility(View.GONE);
-            root.addView(mono, mlp);
-
-            glyph = new Glyph(MainActivity.this, Glyph.GRID, palette.onText);
-            glyph.setVisibility(isOther ? View.VISIBLE : View.GONE);
-            int gp = px(iconDp * 0.5f);
-            FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(gp, gp, Gravity.CENTER_HORIZONTAL);
-            glp.topMargin = Math.round(h * 0.42f - gp / 2f);
-            root.addView(glyph, glp);
-
-            View labelBg = new View(MainActivity.this);
-            labelBg.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{0x00000000 | (palette.cardGradientEnd & 0x00FFFFFF), palette.cardGradientEnd}));
-            root.addView(labelBg, new FrameLayout.LayoutParams(MATCH, Math.round(h * 0.4f), Gravity.BOTTOM));
-            label = text("", labelDp, palette.ink, false);
-            label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            label.setIncludeFontPadding(false);
-            label.setGravity(Gravity.LEFT);
-            FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM);
-            llp.leftMargin = px(12);
-            llp.rightMargin = px(12);
-            llp.bottomMargin = px(9);
-            root.addView(label, llp);
-        }
-
-        void bind(AppEntry e, Pins.Pin pin, boolean useBanner) {
-            PackageManager pm = getPackageManager();
-            banner.setVisibility(View.GONE);
-            iconBox.setVisibility(View.GONE);
-            mono.setVisibility(View.GONE);
-            if (e == null) {
-                label.setText(pin != null ? pin.label : "");
-                label.setTextColor(palette.muted);
-                root.setBackground(rect(pin != null ? pin.tint : palette.raised, 12, 0, 0));
-                wash.setBackground(null);
-                if (pin != null) {
-                    mono.setText(pin.monogram);
-                    mono.setVisibility(View.VISIBLE);
-                }
-                return;
-            }
-            label.setText(pin != null && Pins.presetForPackage(e.pkg) != null ? pin.label : e.label);
-            label.setTextColor(palette.ink);
-            Drawable b = useBanner ? loadBanner(e, pm) : null;
-            if (b != null) {
-                root.setBackground(rect(palette.raised, 12, 0, 0));
-                wash.setBackground(null);
-                banner.setImageDrawable(b);
-                banner.setVisibility(View.VISIBLE);
-                return;
-            }
-            Drawable ic = e.info.loadIcon(pm);
-            int dom = dominantColor(ic, palette.accent);
-            root.setBackground(rect(blend(dom, palette.raised, 0.22f), 12, 0, 0));
-            wash.setBackground(radial(dom, 0.5f, 0.35f, w * 0.75f));
-            icon.setImageDrawable(e.info.loadIcon(pm));
-            iconBox.setVisibility(View.VISIBLE);
-        }
-    }
-
-    private Drawable loadBanner(AppEntry e, PackageManager pm) {
-        Drawable b = e.info.activityInfo.loadBanner(pm);
-        if (b == null) b = e.info.activityInfo.applicationInfo.loadBanner(pm);
-        return b;
-    }
-
     private void rebuildFeatured() {
         shelf1.removeAllViews();
         featured.clear();
+        PackageManager pm = getPackageManager();
         int count = activePins.size();
         int cardW = count > 5 ? px(160) : px(200);
         int cardH = count > 5 ? px(96) : px(113);
         int stride = count > 5 ? px(174) : px(216);
 
         for (int i = 0; i < count; i++) {
-            Card c = new Card(cardW, cardH, palette.cardRadiusDp, count > 5 ? 46 : 56, 14, 1, i, false);
+            AppCardView c = new AppCardView(this, palette, s, cardW, cardH,
+                    palette.cardRadiusDp, count > 5 ? 46 : 56, 14, 1, i, false);
             c.x = i * stride;
-            c.bind(pinned.get(i), activePins.get(i), true);
+            c.bind(pm, pinned.get(i), activePins.get(i), true);
             if (i == 0 && Build.VERSION.SDK_INT >= 26) c.root.setFocusedByDefault(true);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(c.w, c.h);
             lp.leftMargin = c.x;
             shelf1.addView(c.root, lp);
-            final Card cc = c;
+            final AppCardView cc = c;
             c.root.setOnClickListener(v -> onCardClick(cc));
             c.root.setOnLongClickListener(v -> {
                 if (cc.idx < pinned.size()) showAppActionsDialog(pinned.get(cc.idx), true);
@@ -1215,6 +993,7 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
     private void rebuildApps() {
         shelf2.removeAllViews();
         appCards.clear();
+        PackageManager pm = getPackageManager();
         int cols = palette.cardColumns;
         int n = others.size();
         int rows = (n + cols - 1) / cols;
@@ -1223,16 +1002,17 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
         int cardH = Math.round(cardW * 0.5625f);
         int rowStride = cardH + 16;
         for (int i = 0; i < n; i++) {
-            Card c = new Card(px(cardW), px(cardH), palette.cardRadiusDp, 44, 13, 2, i, false);
+            AppCardView c = new AppCardView(this, palette, s, px(cardW), px(cardH),
+                    palette.cardRadiusDp, 44, 13, 2, i, false);
             c.x = (i % cols) * px(cellW);
             c.y = (i / cols) * px(rowStride);
-            c.bind(others.get(i), null, false);
+            c.bind(pm, others.get(i), null, false);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(c.w, c.h);
             lp.leftMargin = c.x;
             lp.topMargin = c.y;
             shelf2.addView(c.root, lp);
             appCards.add(c);
-            final Card cc = c;
+            final AppCardView cc = c;
             c.root.setOnClickListener(v -> onCardClick(cc));
             c.root.setOnLongClickListener(v -> {
                 if (cc.idx < others.size()) showAppActionsDialog(others.get(cc.idx), false);
@@ -1250,7 +1030,7 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
         page.requestLayout();
     }
 
-    private void onCardClick(final Card c) {
+    private void onCardClick(final AppCardView c) {
         if (c.shelf == 1 && c.idx < pinned.size()) {
             launch(pinned.get(c.idx));
         } else if (c.shelf == 2 && c.idx < others.size()) {
@@ -1303,17 +1083,6 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
         railSuper.setNextFocusRightId(firstFeaturedId);
     }
 
-    private static void hoverFocus(View v) {
-        v.setFocusableInTouchMode(true);
-        v.setOnHoverListener((view, ev) -> {
-            int a = ev.getActionMasked();
-            if ((a == MotionEvent.ACTION_HOVER_ENTER || a == MotionEvent.ACTION_HOVER_MOVE) && !view.hasFocus()) {
-                view.requestFocus();
-            }
-            return false;
-        });
-    }
-
     private void focusFeatured(final int i) {
         root.post(() -> {
             if (!featured.isEmpty()) {
@@ -1333,13 +1102,13 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
     }
 
     private void onFocusChanged(View oldF, View newF) {
-        if (oldF != null && oldF.getTag() instanceof Card) {
+        if (oldF != null && oldF.getTag() instanceof AppCardView) {
             oldF.animate().cancel();
             oldF.animate().setStartDelay(0).scaleX(1f).scaleY(1f).setDuration(200).setInterpolator(STD).start();
         }
         if (newF == null) return;
-        if (newF.getTag() instanceof Card) {
-            Card c = (Card) newF.getTag();
+        if (newF.getTag() instanceof AppCardView) {
+            AppCardView c = (AppCardView) newF.getTag();
             if (!coldStarting) {
                 newF.animate().cancel();
                 newF.setAlpha(1f);
@@ -1384,29 +1153,12 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
         rs.w = Math.round(cardW * palette.focusScale + 2 * outset + 2 * pad);
         rs.h = Math.round(cardH * palette.focusScale + 2 * outset + 2 * pad);
         View v = new View(this);
-        int accRgb = palette.accent & 0x00FFFFFF;
-        GradientDrawable l0 = ringLayer(12, 0x26000000 | accRgb, 36);
-        GradientDrawable l1 = ringLayer(10, 0x4D000000 | accRgb, 30);
-        GradientDrawable l2 = ringLayer(4, palette.ring, 24);
-        GradientDrawable l3 = ringLayer(1, 0x66CFE3FF, 20);
-        LayerDrawable ld = new LayerDrawable(new Drawable[]{l0, l1, l2, l3});
-        ld.setLayerInset(1, Math.round(6 * u), Math.round(6 * u), Math.round(6 * u), Math.round(6 * u));
-        ld.setLayerInset(2, Math.round(12 * u), Math.round(12 * u), Math.round(12 * u), Math.round(12 * u));
-        ld.setLayerInset(3, Math.round(16 * u), Math.round(16 * u), Math.round(16 * u), Math.round(16 * u));
-        v.setBackground(ld);
+        v.setBackground(TvDrawables.makeFocusRingDrawable(palette, u, 36, 30, 24, 20, 0x66CFE3FF));
         v.setAlpha(0f);
         return v;
     }
 
-    private GradientDrawable ringLayer(float stroke, int color, float radius) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(0x00000000);
-        d.setCornerRadius(Math.round(radius * u));
-        d.setStroke(Math.max(1, Math.round(stroke * u)), color);
-        return d;
-    }
-
-    private void showRing(RingState rs, Card c) {
+    private void showRing(RingState rs, AppCardView c) {
         View r = rs.view;
         if (r == null) return;
         float tx = c.x + c.w / 2f - rs.w / 2f;
@@ -1516,23 +1268,24 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
 
         Pins.Pin pin = activePins.get(idx);
         AppEntry e = pinned.get(idx);
-        art.setForeground(rect(0x00000000, palette.heroRadiusDp, 1, palette.hair));
+        int heroRadiusPx = px(palette.heroRadiusDp);
+        art.setForeground(TvDrawables.rect(0x00000000, heroRadiusPx, 1, palette.hair));
         heroTitle.setText(e != null && Pins.presetForPackage(e.pkg) == null ? e.label : pin.label);
         if (e == null) {
-            art.setBackground(rect(pin.tint, palette.heroRadiusDp, 0, 0));
+            art.setBackground(TvDrawables.rect(pin.tint, heroRadiusPx, 0, 0));
             artMono.setText(pin.monogram);
             artMono.setVisibility(View.VISIBLE);
             return;
         }
-        Drawable b = loadBanner(e, pm);
+        Drawable b = TvDrawables.loadBanner(e, pm);
         if (b != null) {
-            art.setBackground(rect(palette.raised, palette.heroRadiusDp, 0, 0));
+            art.setBackground(TvDrawables.rect(palette.raised, heroRadiusPx, 0, 0));
             artImg.setImageDrawable(b);
             artImg.setVisibility(View.VISIBLE);
         } else {
-            int dom = dominantColor(e.info.loadIcon(pm), palette.accent);
-            art.setBackground(rect(blend(dom, palette.raised, 0.22f), palette.heroRadiusDp, 0, 0));
-            artWash.setBackground(radial(dom, 0.5f, 0.4f, px(260)));
+            int dom = TvDrawables.dominantColor(e.info.loadIcon(pm), palette.accent);
+            art.setBackground(TvDrawables.rect(TvDrawables.blend(dom, palette.raised, 0.22f), heroRadiusPx, 0, 0));
+            artWash.setBackground(TvDrawables.radial(dom, 0.5f, 0.4f, px(260)));
             artIcon.setImageDrawable(e.info.loadIcon(pm));
             artIconBox.setVisibility(View.VISIBLE);
         }
@@ -1593,99 +1346,5 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
         t.setLetterSpacing(spacing);
         t.setIncludeFontPadding(false);
         return t;
-    }
-
-    private GradientDrawable rect(int fill, float radiusDp, float strokePx, int strokeColor) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(fill);
-        d.setCornerRadius(px(radiusDp));
-        if (strokePx > 0) d.setStroke(Math.max(1, Math.round(strokePx)), strokeColor);
-        return d;
-    }
-
-    private GradientDrawable radial(int color, float cx, float cy, float radiusPx) {
-        GradientDrawable d = new GradientDrawable();
-        d.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        d.setGradientRadius(radiusPx);
-        d.setGradientCenter(cx, cy);
-        d.setColors(new int[]{withAlpha(color, 0x40), withAlpha(color, 0x00)});
-        return d;
-    }
-
-    private static void roundClip(View v, final int radiusPx) {
-        v.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radiusPx);
-            }
-        });
-        v.setClipToOutline(true);
-    }
-
-    private static int withAlpha(int color, int alpha) {
-        return (color & 0x00FFFFFF) | (alpha << 24);
-    }
-
-    private static int blend(int top, int bottom, float amount) {
-        return (Integer) new ArgbEvaluator().evaluate(amount, bottom, top);
-    }
-
-    private static int dominantColor(Drawable d, int fallback) {
-        if (d == null) return fallback;
-        try {
-            Bitmap bmp = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888);
-            Canvas c = new Canvas(bmp);
-            d.setBounds(0, 0, 24, 24);
-            d.draw(c);
-            float r = 0, g = 0, b = 0, w = 0;
-            float[] hsv = new float[3];
-            for (int y = 0; y < 24; y++) {
-                for (int x = 0; x < 24; x++) {
-                    int p = bmp.getPixel(x, y);
-                    float a = Color.alpha(p) / 255f;
-                    Color.colorToHSV(p, hsv);
-                    float weight = a * hsv[1] * hsv[2];
-                    r += Color.red(p) * weight;
-                    g += Color.green(p) * weight;
-                    b += Color.blue(p) * weight;
-                    w += weight;
-                }
-            }
-            bmp.recycle();
-            if (w < 8f) return fallback;
-            int avg = Color.rgb(Math.round(r / w), Math.round(g / w), Math.round(b / w));
-            Color.colorToHSV(avg, hsv);
-            hsv[1] = Math.max(hsv[1], 0.55f);
-            hsv[2] = Math.max(0.65f, Math.min(hsv[2], 0.95f));
-            return Color.HSVToColor(hsv);
-        } catch (RuntimeException e) {
-            return fallback;
-        }
-    }
-
-    private static final class ShelfLayout extends FrameLayout {
-        private int focused = -1;
-
-        ShelfLayout(Context context) {
-            super(context);
-            setClipChildren(false);
-            setClipToPadding(false);
-            setChildrenDrawingOrderEnabled(true);
-        }
-
-        void setFocusedChild(int viewIndex) {
-            focused = viewIndex;
-            invalidate();
-        }
-
-        @Override
-        protected int getChildDrawingOrder(int count, int i) {
-            int ringIdx = count - 1;
-            int f = focused;
-            if (f < 0 || f >= ringIdx || count < 3) return i;
-            if (i == ringIdx) return ringIdx;
-            if (i == ringIdx - 1) return f;
-            return i < f ? i : i + 1;
-        }
     }
 }

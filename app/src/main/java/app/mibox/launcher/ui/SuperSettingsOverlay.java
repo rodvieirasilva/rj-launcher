@@ -70,7 +70,7 @@ public final class SuperSettingsOverlay extends FrameLayout {
     private int activeTab = TAB_THEMES;
 
     // Tab 0: Themes
-    private final LinearLayout themeGrid;
+    private final ThemeCardGrid themeGrid;
     private final TextView themeFolderInfo;
     private final TextView btnReloadThemes;
     private final TextView btnSplash;
@@ -169,8 +169,14 @@ public final class SuperSettingsOverlay extends FrameLayout {
         tabPages[TAB_THEMES] = createPage(context);
         themeFolderInfo = infoText("");
         tabPages[TAB_THEMES].addView(themeFolderInfo);
-        themeGrid = new LinearLayout(context);
-        themeGrid.setOrientation(LinearLayout.VERTICAL);
+        themeGrid = new ThemeCardGrid(context, s, theme -> {
+            if (currentConfig != null) {
+                callbacks.onUpdateConfig(currentConfig.toBuilder()
+                        .theme(theme.id)
+                        .themeOverridesJson("")
+                        .build());
+            }
+        });
         tabPages[TAB_THEMES].addView(themeGrid);
 
         LinearLayout themeActions = actionRow();
@@ -287,7 +293,7 @@ public final class SuperSettingsOverlay extends FrameLayout {
         String folderPath = dirs.isEmpty() ? "" : dirs.get(dirs.size() - 1);
         themeFolderInfo.setText(getContext().getString(
                 R.string.overlay_themes_folder_info, themeRegistry.listThemes().size(), folderPath));
-        rebuildThemeGrid(cfg.theme);
+        themeGrid.render(themeRegistry.listThemes(), cfg.theme, palette);
         btnSplash.setText(getContext().getString(R.string.overlay_action_toggle_splash,
                 getContext().getString(cfg.splashEnabled ? R.string.overlay_enabled : R.string.overlay_disabled)));
         btnClock.setText(getContext().getString(R.string.overlay_action_toggle_clock,
@@ -393,127 +399,6 @@ public final class SuperSettingsOverlay extends FrameLayout {
             tabPages[i].setVisibility(i == activeTab ? View.VISIBLE : View.GONE);
             styleTab(tabButtons[i], i == activeTab, tabButtons[i].hasFocus());
         }
-    }
-
-    private void rebuildThemeGrid(String activeThemeId) {
-        themeGrid.removeAllViews();
-        List<ThemeTokens> all = themeRegistry.listThemes();
-        int cols = 3;
-        LinearLayout row = null;
-        for (int i = 0; i < all.size(); i++) {
-            if (i % cols == 0) {
-                row = new LinearLayout(getContext());
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                if (i > 0) rlp.topMargin = px(8);
-                themeGrid.addView(row, rlp);
-            }
-            ThemeTokens t = all.get(i);
-            boolean isActive = t.id.equals(activeThemeId);
-            LinearLayout card = buildThemeCard(t, isActive);
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (i % cols != 0) clp.leftMargin = px(10);
-            row.addView(card, clp);
-        }
-        // Pad partial final row so cards keep uniform width
-        if (row != null) {
-            int rem = all.size() % cols;
-            if (rem != 0) {
-                for (int j = rem; j < cols; j++) {
-                    View spacer = new View(getContext());
-                    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, 1, 1f);
-                    slp.leftMargin = px(10);
-                    row.addView(spacer, slp);
-                }
-            }
-        }
-    }
-
-    private LinearLayout buildThemeCard(final ThemeTokens theme, final boolean isActive) {
-        LinearLayout card = new LinearLayout(getContext());
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(px(12), px(10), px(12), px(10));
-        card.setFocusable(true);
-        card.setFocusableInTouchMode(true);
-        card.setClickable(true);
-        if (Build.VERSION.SDK_INT >= 26) card.setDefaultFocusHighlightEnabled(false);
-
-        // 3-color live swatch stack (bg, accent, ring)
-        LinearLayout swatches = new LinearLayout(getContext());
-        swatches.setOrientation(LinearLayout.HORIZONTAL);
-        swatches.addView(colorDot(theme.bg), swatchLp(0));
-        swatches.addView(colorDot(theme.accent), swatchLp(4));
-        swatches.addView(colorDot(theme.ring), swatchLp(4));
-        card.addView(swatches);
-
-        LinearLayout info = new LinearLayout(getContext());
-        info.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        ilp.leftMargin = px(10);
-
-        TextView name = text(theme.name, 14, true);
-        name.setSingleLine(true);
-        name.setEllipsize(TextUtils.TruncateAt.END);
-        name.setTextColor(palette.ink);
-        info.addView(name);
-
-        String srcLabel = ThemeTokens.SOURCE_FOLDER.equals(theme.source)
-                ? getContext().getString(R.string.overlay_theme_source_folder)
-                : getContext().getString(R.string.overlay_theme_source_builtin);
-        String metaStr = isActive
-                ? getContext().getString(R.string.overlay_theme_card_meta,
-                        srcLabel, getContext().getString(R.string.overlay_theme_active))
-                : srcLabel;
-        TextView meta = text(metaStr, 11, false);
-        meta.setTextColor(isActive ? palette.ring : palette.muted);
-        info.addView(meta);
-        card.addView(info, ilp);
-
-        styleThemeCard(card, isActive, false);
-        card.setOnFocusChangeListener((v, has) -> styleThemeCard(card, isActive, has));
-        card.setOnClickListener(v -> {
-            if (currentConfig != null) {
-                callbacks.onUpdateConfig(currentConfig.toBuilder()
-                        .theme(theme.id)
-                        .themeOverridesJson("")
-                        .build());
-            }
-        });
-        return card;
-    }
-
-    private void styleThemeCard(LinearLayout card, boolean isActive, boolean focused) {
-        GradientDrawable d = new GradientDrawable();
-        d.setCornerRadius(px(12));
-        if (focused) {
-            d.setColor(palette.onFill);
-            d.setStroke(Math.max(2, px(2)), palette.ring);
-        } else if (isActive) {
-            d.setColor(palette.raised);
-            d.setStroke(Math.max(2, px(1.5f)), palette.onEdge);
-        } else {
-            d.setColor(palette.raised);
-            d.setStroke(1, palette.hair);
-        }
-        card.setBackground(d);
-    }
-
-    private View colorDot(int color) {
-        View v = new View(getContext());
-        GradientDrawable d = new GradientDrawable();
-        d.setShape(GradientDrawable.OVAL);
-        d.setColor(color);
-        d.setStroke(1, 0x44FFFFFF);
-        v.setBackground(d);
-        return v;
-    }
-
-    private LinearLayout.LayoutParams swatchLp(int leftDp) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(14), px(14));
-        lp.leftMargin = px(leftDp);
-        return lp;
     }
 
     private void toggleSplash() {

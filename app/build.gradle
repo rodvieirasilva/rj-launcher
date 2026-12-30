@@ -153,6 +153,7 @@ def jacocoExcludes = [
         '**/telemetry/HostMetricsCollector*.class',
         '**/telemetry/OtlpReporter*.class',
         '**/server/SuperLauncherService*.class',
+        '**/server/AndroidAppBridge*.class',
         '**/splash/SplashPluginLoader*.class',
         '**/installer/ApkInstaller*.class',
         '**/installer/InstallResultReceiver*.class',
