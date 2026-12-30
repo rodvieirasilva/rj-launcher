@@ -54,6 +54,8 @@ public interface LauncherController {
 
     DeviceSnapshot getDeviceSnapshot();
 
+    PermissionStatus getPermissionStatus();
+
     TelemetryStatus getTelemetryStatus();
 
     TelemetryStatus pushTelemetryNow();

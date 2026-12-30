@@ -23,6 +23,7 @@ import app.mibox.launcher.core.BuildMetadata;
 import app.mibox.launcher.domain.AppSummary;
 import app.mibox.launcher.domain.DeviceSnapshot;
 import app.mibox.launcher.domain.LauncherController;
+import app.mibox.launcher.domain.PermissionStatus;
 import app.mibox.launcher.domain.LauncherState;
 import app.mibox.launcher.domain.TelemetryStatus;
 import app.mibox.launcher.domain.UpdateStatus;
@@ -174,6 +175,7 @@ public class EmbeddedHttpServerAndDownloaderE2ETest {
             @Override public ActionResult showNotification(String t, String m, int d) { return ActionResult.ok("ok"); }
             @Override public ActionResult returnHome() { return ActionResult.ok("ok"); }
             @Override public DeviceSnapshot getDeviceSnapshot() { return DeviceSnapshot.builder().build(); }
+            @Override public PermissionStatus getPermissionStatus() { return new PermissionStatus(Collections.emptyList()); }
             @Override public TelemetryStatus getTelemetryStatus() { return TelemetryStatus.idle(true, "", "mibox4", 60); }
             @Override public TelemetryStatus pushTelemetryNow() { return getTelemetryStatus(); }
             @Override public UpdateStatus getUpdateStatus() {

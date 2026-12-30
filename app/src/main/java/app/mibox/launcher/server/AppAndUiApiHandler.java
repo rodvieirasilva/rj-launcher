@@ -46,6 +46,9 @@ final class AppAndUiApiHandler {
             DeviceSnapshot snap = controller.getDeviceSnapshot();
             return HttpResponse.json(200, snap.toJson(build.versionName, controller.getTelemetryStatus()));
         }
+        if ("GET".equals(m) && "/api/v1/device/permissions".equals(p)) {
+            return HttpResponse.json(200, controller.getPermissionStatus().toJson());
+        }
         if ("GET".equals(m) && "/api/v1/apps".equals(p)) {
             List<AppSummary> apps = controller.listApps();
             JSONArray arr = new JSONArray();

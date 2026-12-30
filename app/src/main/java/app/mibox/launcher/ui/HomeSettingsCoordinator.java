@@ -9,6 +9,7 @@ import app.mibox.launcher.R;
 import app.mibox.launcher.config.ConfigStore;
 import app.mibox.launcher.config.LauncherConfig;
 import app.mibox.launcher.core.BuildMetadata;
+import app.mibox.launcher.domain.PermissionStatus;
 import app.mibox.launcher.server.SuperLauncherService;
 import app.mibox.launcher.theme.ThemeRegistry;
 
@@ -104,6 +105,17 @@ public final class HomeSettingsCoordinator {
                 int custom = themeRegistry.reloadFromDisk();
                 toastOverlay.show(ctx.getString(R.string.overlay_title),
                         ctx.getString(R.string.overlay_themes_reloaded, themeRegistry.listThemes().size(), custom), 3000);
+            }
+            @Override public void onOpenPermission(PermissionStatus.Item item) {
+                if (!PermissionInspector.openPermissionSettings(ctx, item.id)) {
+                    toastOverlay.show(item.label, ctx.getString(R.string.perm_open_failed), 3000);
+                }
+            }
+            @Override public void onRefreshPermissions() { refreshIfOpen(); }
+            @Override public void onOpenAppPermissions() {
+                if (!PermissionInspector.openAppDetails(ctx)) {
+                    toastOverlay.show(ctx.getString(R.string.overlay_title), ctx.getString(R.string.perm_open_failed), 3000);
+                }
             }
             @Override public void onOpenSystemSettings() { close(); appActions.openSystemSettings(); }
             @Override public void onClose() { close(); }

@@ -47,6 +47,7 @@ final class ApiRouteCatalog {
 
     private static void addAppRoutes(List<OpenApiGenerator.EndpointSpec> list) throws JSONException {
         list.add(authed("GET", "/api/v1/device", "getDevice", "Device", "Device hardware, CPU, RAM, storage, network, and telemetry snapshot", 200, null, null));
+        list.add(authed("GET", "/api/v1/device/permissions", "getPermissions", "Device", "Check all required & recommended Android TV permissions and capabilities", 200, null, null));
         list.add(authed("GET", "/api/v1/apps", "listApps", "Apps", "List launchable TV and mobile apps", 200, null, null));
         list.add(authed("POST", "/api/v1/apps/launch", "launchApp", "Apps", "Launch an installed app by packageName", 200,
                 OpenApiGenerator.objectSchema(new JSONObject()

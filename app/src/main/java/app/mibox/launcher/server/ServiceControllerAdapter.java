@@ -17,6 +17,7 @@ import app.mibox.launcher.core.BuildMetadata;
 import app.mibox.launcher.domain.AppSummary;
 import app.mibox.launcher.domain.DeviceSnapshot;
 import app.mibox.launcher.domain.LauncherController;
+import app.mibox.launcher.domain.PermissionStatus;
 import app.mibox.launcher.domain.TelemetryStatus;
 import app.mibox.launcher.domain.UpdateStatus;
 import app.mibox.launcher.installer.ApkInstaller;
@@ -25,6 +26,7 @@ import app.mibox.launcher.telemetry.HostMetricsCollector;
 import app.mibox.launcher.telemetry.OtlpReporter;
 import app.mibox.launcher.theme.ThemeRegistry;
 import app.mibox.launcher.theme.ThemeTokens;
+import app.mibox.launcher.ui.PermissionInspector;
 import app.mibox.launcher.updater.AutoUpdateManager;
 import app.mibox.launcher.updater.ManagedAppsUpdater;
 
@@ -131,6 +133,11 @@ final class ServiceControllerAdapter implements LauncherController {
     public DeviceSnapshot getDeviceSnapshot() {
         LauncherConfig cfg = configStore.get();
         return metricsCollector.collect("api", cfg.hostName, host.isForeground(), appBridge.countLaunchableApps());
+    }
+
+    @Override
+    public PermissionStatus getPermissionStatus() {
+        return PermissionInspector.inspect(context, themeRegistry);
     }
 
     @Override

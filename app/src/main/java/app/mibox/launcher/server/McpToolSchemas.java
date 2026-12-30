@@ -24,6 +24,8 @@ final class McpToolSchemas {
         JSONArray resources = new JSONArray();
         resources.put(resource("mibox://device/status", "Device Status",
                 "Live hardware, CPU, RAM, storage, network, and telemetry status for Mi Box 4"));
+        resources.put(resource("mibox://device/permissions", "Device Permissions & Capabilities",
+                "Live audit of granted vs. missing Android TV permissions (install unknown apps, default home, battery optimization, notifications, themes storage, network)"));
         resources.put(resource("mibox://apps/installed", "Installed Apps",
                 "Launchable TV and mobile applications discovered on Mi Box 4"));
         resources.put(resource("mibox://ui/state", "Launcher UI State",
@@ -128,6 +130,8 @@ final class McpToolSchemas {
                         .put("durationMs", prop("integer", "Display duration in ms (1000..15000)")),
                         new String[]{"message"}), false, false, false));
         tools.put(tool("get_device_status", "Get Mi Box 4 hardware status, CPU, RAM, /data storage, network I/O, uptime, and telemetry status.",
+                objSchema(new JSONObject(), null), true, false, true));
+        tools.put(tool("get_permissions_status", "Check whether all required & recommended Android TV permissions and capabilities are granted.",
                 objSchema(new JSONObject(), null), true, false, true));
         tools.put(tool("return_home", "Return to RJ Super Launcher home screen and refresh installed apps.",
                 objSchema(new JSONObject(), null), false, false, true));

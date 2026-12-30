@@ -19,6 +19,9 @@
     <string name="overlay_tab_themes">Themes</string>
     <string name="overlay_tab_network">Network &amp; API</string>
     <string name="overlay_tab_apps">Favorites</string>
+    <string name="overlay_tab_permissions">Permissions</string>
+    <string name="overlay_tab_permissions_ok">Permissions ✓</string>
+    <string name="overlay_tab_permissions_count">Permissions (%1$d/%2$d)</string>
     <string name="overlay_tab_system">System &amp; Updates</string>
     <string name="overlay_section_server">LAN Control Plane</string>
     <string name="overlay_section_telemetry">OpenObserve Telemetry</string>
@@ -81,4 +84,23 @@
     <string name="app_action_uninstall">Uninstall</string>
     <string name="app_action_cancel">Cancel</string>
     <string name="app_menu_hint">Long-press OK on any app to favorite, open settings, or force stop</string>
+    <string name="perm_summary_all_ok">All %1$d permissions &amp; capabilities are allowed ✓</string>
+    <string name="perm_summary_missing">%1$d of %2$d allowed  •  Click any item below to open Settings and enable it</string>
+    <string name="perm_badge_allowed">✓ Allowed</string>
+    <string name="perm_badge_enable">! Enable →</string>
+    <string name="perm_action_refresh">Refresh Status</string>
+    <string name="perm_action_app_info">Open App Permissions</string>
+    <string name="perm_open_failed">Could not open permission screen on this device</string>
+    <string name="perm_install_apps_title">Install Unknown Apps</string>
+    <string name="perm_install_apps_desc">Required for GitHub Releases self-update, managed app updates &amp; remote APK install</string>
+    <string name="perm_default_home_title">Default Home Launcher</string>
+    <string name="perm_default_home_desc">Required so pressing the remote Home button always returns to RJ Super Launcher</string>
+    <string name="perm_battery_title">Ignore Battery Optimization</string>
+    <string name="perm_battery_desc">Recommended to keep the LAN REST/MCP server (:8788) &amp; telemetry running reliably</string>
+    <string name="perm_notifications_title">Service Notifications</string>
+    <string name="perm_notifications_desc">Recommended for foreground service status on Android 13+ TVs</string>
+    <string name="perm_themes_storage_title">Themes Folder Storage</string>
+    <string name="perm_themes_storage_desc">Required to save &amp; hot-reload custom JSON themes, wallpapers, and GIF splashes</string>
+    <string name="perm_network_title">LAN &amp; Internet Access</string>
+    <string name="perm_network_desc">Required for REST/MCP API, OpenObserve telemetry, and GitHub Releases checks</string>
 </resources>

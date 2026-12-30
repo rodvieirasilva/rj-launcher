@@ -22,6 +22,7 @@ import app.mibox.launcher.core.BuildMetadata;
 import app.mibox.launcher.domain.AppSummary;
 import app.mibox.launcher.domain.DeviceSnapshot;
 import app.mibox.launcher.domain.LauncherController;
+import app.mibox.launcher.domain.PermissionStatus;
 import app.mibox.launcher.domain.LauncherState;
 import app.mibox.launcher.domain.TelemetryStatus;
 import app.mibox.launcher.domain.UpdateStatus;
@@ -100,6 +101,17 @@ public class ApiRouterAndMcpTest {
                     .filesystem("/data", "/dev/block/userdata", "ext4", 5_000_000_000L, 4_000_000_000L, 1_000_000_000L)
                     .installedAppCount(2)
                     .build();
+        }
+
+        @Override
+        public PermissionStatus getPermissionStatus() {
+            return new PermissionStatus(Arrays.asList(
+                    new PermissionStatus.Item(PermissionStatus.ID_INSTALL_UNKNOWN_APPS,
+                            "Install Unknown Apps", "Required for self-updates", true, true, "Settings"),
+                    new PermissionStatus.Item(PermissionStatus.ID_DEFAULT_HOME,
+                            "Default Home Launcher", "Required for Home button", false, true, "Home Settings"),
+                    new PermissionStatus.Item(PermissionStatus.ID_BATTERY_OPTIMIZATION,
+                            "Battery Optimization", "Recommended for LAN API", false, false, "Battery")));
         }
 
         @Override
@@ -508,7 +520,7 @@ public class ApiRouterAndMcpTest {
         // Tools list (28 tools)
         JSONObject toolsList = mcpCall("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}");
         JSONArray tools = toolsList.getJSONObject("result").getJSONArray("tools");
-        assertEquals(28, tools.length());
+        assertEquals(29, tools.length());
 
         // Exercise key tools
         assertFalse(callTool(4, "list_apps", new JSONObject()).getBoolean("isError"));
@@ -553,12 +565,25 @@ public class ApiRouterAndMcpTest {
                 new JSONObject().put("packageName", "app.rjfiles")).getBoolean("isError"));
         assertFalse(callTool(33, "list_theme_assets", new JSONObject().put("dir", "")).getBoolean("isError"));
         assertTrue(callTool(34, "delete_theme_asset", new JSONObject().put("path", "wallpapers/missing.png")).getBoolean("isError"));
+        JSONObject permTool = callTool(35, "get_permissions_status", new JSONObject());
+        assertFalse(permTool.getBoolean("isError"));
+        assertEquals(3, permTool.getJSONObject("structuredContent").getInt("totalCount"));
+        assertEquals(1, permTool.getJSONObject("structuredContent").getInt("grantedCount"));
+        assertEquals(1, permTool.getJSONObject("structuredContent").getInt("missingRequiredCount"));
+        assertFalse(permTool.getJSONObject("structuredContent").getBoolean("allGranted"));
+        assertFalse(permTool.getJSONObject("structuredContent").getBoolean("allRequiredGranted"));
+
+        // REST permissions endpoint
+        HttpResponse permResp = router.route(req("GET", "/api/v1/device/permissions", "", true));
+        assertEquals(200, permResp.status);
+        JSONObject permJson = new JSONObject(permResp.bodyText());
+        assertEquals(3, permJson.getJSONArray("permissions").length());
 
         // Resources list & read
         JSONObject resList = mcpCall("{\"jsonrpc\":\"2.0\",\"id\":17,\"method\":\"resources/list\"}");
-        assertEquals(8, resList.getJSONObject("result").getJSONArray("resources").length());
+        assertEquals(9, resList.getJSONObject("result").getJSONArray("resources").length());
         for (String uri : new String[]{
-                "mibox://device/status", "mibox://apps/installed", "mibox://ui/state", "mibox://ui/config/schema",
+                "mibox://device/status", "mibox://device/permissions", "mibox://apps/installed", "mibox://ui/state", "mibox://ui/config/schema",
                 "mibox://update/status", "mibox://themes", "mibox://themes/schema", "mibox://apps/updates"}) {
             JSONObject read = mcpCall(new JSONObject()
                     .put("jsonrpc", "2.0").put("id", 18).put("method", "resources/read")

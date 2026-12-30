@@ -32,6 +32,7 @@ import app.mibox.launcher.core.BuildMetadata;
 import app.mibox.launcher.domain.AppSummary;
 import app.mibox.launcher.domain.DeviceSnapshot;
 import app.mibox.launcher.domain.LauncherController;
+import app.mibox.launcher.domain.PermissionStatus;
 import app.mibox.launcher.domain.LauncherState;
 import app.mibox.launcher.domain.TelemetryStatus;
 import app.mibox.launcher.domain.UpdateStatus;
@@ -550,6 +551,11 @@ public class FullStackLauncherE2ETest {
         @Override public ActionResult returnHome() { return ActionResult.ok("home"); }
         @Override public DeviceSnapshot getDeviceSnapshot() {
             return DeviceSnapshot.builder().hostName("mibox4").memory(2000L, 1000L, 1000L).build();
+        }
+        @Override public PermissionStatus getPermissionStatus() {
+            return new PermissionStatus(Collections.singletonList(
+                    new PermissionStatus.Item(PermissionStatus.ID_INSTALL_UNKNOWN_APPS,
+                            "Install Unknown Apps", "Required", true, true, "Settings")));
         }
         @Override public TelemetryStatus getTelemetryStatus() { return TelemetryStatus.idle(true, "", "mibox4", 60); }
         @Override public TelemetryStatus pushTelemetryNow() { return getTelemetryStatus(); }

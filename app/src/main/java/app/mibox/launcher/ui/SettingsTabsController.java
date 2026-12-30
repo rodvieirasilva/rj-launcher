@@ -19,6 +19,7 @@ import java.util.Locale;
 import app.mibox.launcher.R;
 import app.mibox.launcher.config.LauncherConfig;
 import app.mibox.launcher.core.BuildMetadata;
+import app.mibox.launcher.domain.PermissionStatus;
 import app.mibox.launcher.domain.TelemetryStatus;
 import app.mibox.launcher.domain.UpdateStatus;
 import app.mibox.launcher.server.SuperLauncherService;
@@ -33,7 +34,8 @@ final class SettingsTabsController {
     static final int TAB_THEMES = 0;
     static final int TAB_NETWORK = 1;
     static final int TAB_FAVORITES = 2;
-    static final int TAB_SYSTEM = 3;
+    static final int TAB_PERMISSIONS = 3;
+    static final int TAB_SYSTEM = 4;
 
     private final Context ctx;
     private final float s;
@@ -41,7 +43,7 @@ final class SettingsTabsController {
     private final ThemeRegistry themeRegistry;
     private final SuperSettingsOverlay.Callbacks callbacks;
 
-    final LinearLayout[] pages = new LinearLayout[4];
+    final LinearLayout[] pages = new LinearLayout[5];
     private final List<TextView> sectionHeaders = new ArrayList<>();
     private final List<TextView> actionButtons = new ArrayList<>();
 
@@ -56,6 +58,8 @@ final class SettingsTabsController {
 
     private final TextView pinsSummaryText;
     private final TextView favoritesHintText;
+
+    private final PermissionsPanelView permissionsPanel;
 
     private final TextView updateStatusText;
     private final TextView buildInfoText;
@@ -120,7 +124,16 @@ final class SettingsTabsController {
         favRow.addView(actionButton(ctx.getString(R.string.overlay_action_unhide_all), v -> unhideAll()), rowItemLp(12));
         pages[TAB_FAVORITES].addView(favRow);
 
-        // Tab 3: System & Updates
+        // Tab 3: Permissions
+        pages[TAB_PERMISSIONS] = createPage();
+        permissionsPanel = new PermissionsPanelView(ctx, s, callbacks::onOpenPermission);
+        pages[TAB_PERMISSIONS].addView(permissionsPanel);
+        LinearLayout permRow = actionRow();
+        permRow.addView(actionButton(ctx.getString(R.string.perm_action_refresh), v -> callbacks.onRefreshPermissions()), rowItemLp(0));
+        permRow.addView(actionButton(ctx.getString(R.string.perm_action_app_info), v -> callbacks.onOpenAppPermissions()), rowItemLp(12));
+        pages[TAB_PERMISSIONS].addView(permRow);
+
+        // Tab 4: System & Updates
         pages[TAB_SYSTEM] = createPage();
         pages[TAB_SYSTEM].addView(sectionHeader(ctx.getString(R.string.overlay_section_updates)));
         updateStatusText = infoText("");
@@ -143,10 +156,12 @@ final class SettingsTabsController {
         pages[TAB_SYSTEM].addView(sysRow);
     }
 
-    void refresh(LauncherConfig cfg, TelemetryStatus telemetry, UpdateStatus update, Palette p) {
+    PermissionStatus refresh(LauncherConfig cfg, TelemetryStatus telemetry, UpdateStatus update, Palette p) {
         this.currentConfig = cfg;
         this.currentUpdate = update;
         this.palette = p;
+        PermissionStatus permStatus = PermissionInspector.inspect(ctx, themeRegistry);
+        permissionsPanel.render(permStatus, p);
 
         List<String> dirs = themeRegistry.getThemeDirPaths();
         String folderPath = dirs.isEmpty() ? "" : dirs.get(dirs.size() - 1);
@@ -164,39 +179,31 @@ final class SettingsTabsController {
         serverStatusText.setText(ctx.getString(R.string.overlay_server_info, statusWord, authWord, ip, port));
 
         String telState;
-        if (telemetry == null || telemetry.lastPushEpochMs <= 0L) {
-            telState = ctx.getString(R.string.overlay_status_never);
-        } else if (telemetry.lastPushOk) {
-            String time = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(telemetry.lastPushEpochMs));
-            telState = ctx.getString(R.string.overlay_status_ok, telemetry.totalPushes) + " (" + time + ")";
-        } else {
-            telState = ctx.getString(R.string.overlay_status_error, telemetry.lastError);
-        }
+        if (telemetry == null || telemetry.lastPushEpochMs <= 0L) telState = ctx.getString(R.string.overlay_status_never);
+        else if (telemetry.lastPushOk) telState = ctx.getString(R.string.overlay_status_ok, telemetry.totalPushes) + " (" + new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(telemetry.lastPushEpochMs)) + ")";
+        else telState = ctx.getString(R.string.overlay_status_error, telemetry.lastError);
         String ep = cfg.otlpEndpoint.isEmpty() ? ctx.getString(R.string.overlay_not_configured) : cfg.otlpEndpoint;
         telemetryStatusText.setText(ctx.getString(R.string.overlay_telemetry_info, cfg.hostName, cfg.otlpIntervalSec, telState, ep));
         btnTelemetryToggle.setText(ctx.getString(R.string.overlay_action_toggle_telemetry,
                 ctx.getString(cfg.otlpEnabled ? R.string.overlay_enabled : R.string.overlay_disabled)));
-
         pinsSummaryText.setText(ctx.getString(R.string.overlay_pins_summary, cfg.pinnedPackages.size(), cfg.hiddenPackages.size()));
 
-        String updState;
-        if (update == null || (update.lastCheckedEpochMs <= 0L && update.lastError.isEmpty())) {
-            updState = ctx.getString(R.string.overlay_update_never);
-        } else if (update.installing) {
-            updState = ctx.getString(R.string.overlay_update_in_progress, update.tagName);
-        } else if (!update.lastError.isEmpty()) {
-            updState = ctx.getString(R.string.overlay_status_error, update.lastError);
-        } else if (update.updateAvailable) {
-            updState = ctx.getString(R.string.overlay_update_available, update.tagName);
-        } else {
-            updState = ctx.getString(R.string.overlay_update_up_to_date, build.versionName);
-        }
+        String updState = formatUpdateState(update);
         updateStatusText.setText(ctx.getString(R.string.overlay_update_info, cfg.autoUpdateRepo, cfg.autoUpdateCheckIntervalHours, updState));
         btnInstallUpdate.setText(update != null && update.updateAvailable
                 ? ctx.getString(R.string.overlay_action_install_version, update.tagName)
                 : ctx.getString(R.string.overlay_action_install_update));
         btnAutoUpdateToggle.setText(ctx.getString(R.string.overlay_action_toggle_autoupdate,
                 ctx.getString(cfg.autoUpdateEnabled ? R.string.overlay_enabled : R.string.overlay_disabled)));
+        return permStatus;
+    }
+
+    private String formatUpdateState(UpdateStatus u) {
+        if (u == null || (u.lastCheckedEpochMs <= 0L && u.lastError.isEmpty())) return ctx.getString(R.string.overlay_update_never);
+        if (u.installing) return ctx.getString(R.string.overlay_update_in_progress, u.tagName);
+        if (!u.lastError.isEmpty()) return ctx.getString(R.string.overlay_status_error, u.lastError);
+        if (u.updateAvailable) return ctx.getString(R.string.overlay_update_available, u.tagName);
+        return ctx.getString(R.string.overlay_update_up_to_date, build.versionName);
     }
 
     void applyPalette(Palette p) {
@@ -250,8 +257,7 @@ final class SettingsTabsController {
     }
 
     private LinearLayout.LayoutParams rowItemLp(int leftDp) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.leftMargin = px(leftDp);
         return lp;
     }

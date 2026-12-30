@@ -108,6 +108,8 @@ final class McpToolDispatcher {
                 DeviceSnapshot snap = controller.getDeviceSnapshot();
                 return toolOk(snap.toJson(build.versionName, controller.getTelemetryStatus()));
             }
+            case "get_permissions_status":
+                return toolOk(controller.getPermissionStatus().toJson());
             case "return_home":
                 return actionToolResult(controller.returnHome());
             case "push_telemetry_now":
@@ -226,6 +228,9 @@ final class McpToolDispatcher {
             case "mibox://device/status":
                 jsonText = controller.getDeviceSnapshot()
                         .toJson(build.versionName, controller.getTelemetryStatus()).toString();
+                break;
+            case "mibox://device/permissions":
+                jsonText = controller.getPermissionStatus().toJson().toString();
                 break;
             case "mibox://apps/installed": {
                 List<AppSummary> apps = controller.listApps();

@@ -139,7 +139,9 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
     protected void onResume() {
         super.onResume();
         isResumed = true;
-        if (!shelves.isColdStarting() && !settings.isShowing() && getCurrentFocus() == null) {
+        if (settings.isShowing()) {
+            settings.refreshIfOpen();
+        } else if (!shelves.isColdStarting() && getCurrentFocus() == null) {
             shelves.focusFeatured(shelves.getLastFeatured());
         }
     }

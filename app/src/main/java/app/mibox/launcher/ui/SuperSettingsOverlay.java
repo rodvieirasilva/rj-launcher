@@ -16,6 +16,7 @@ import android.widget.TextView;
 import app.mibox.launcher.R;
 import app.mibox.launcher.config.LauncherConfig;
 import app.mibox.launcher.core.BuildMetadata;
+import app.mibox.launcher.domain.PermissionStatus;
 import app.mibox.launcher.domain.TelemetryStatus;
 import app.mibox.launcher.domain.UpdateStatus;
 import app.mibox.launcher.theme.ThemeRegistry;
@@ -33,6 +34,9 @@ public final class SuperSettingsOverlay extends FrameLayout {
         void onCheckForUpdate();
         void onInstallUpdate(boolean force);
         void onReloadThemes();
+        void onOpenPermission(PermissionStatus.Item item);
+        void onRefreshPermissions();
+        void onOpenAppPermissions();
         void onOpenSystemSettings();
         void onClose();
     }
@@ -43,7 +47,7 @@ public final class SuperSettingsOverlay extends FrameLayout {
     private final TextView titleView;
     private final TextView subtitleView;
     private final TextView btnClose;
-    private final TextView[] tabButtons = new TextView[4];
+    private final TextView[] tabButtons = new TextView[5];
     private final SettingsTabsController tabs;
 
     private int activeTab = SettingsTabsController.TAB_THEMES;
@@ -86,9 +90,9 @@ public final class SuperSettingsOverlay extends FrameLayout {
         tabBar.setPadding(0, px(14), 0, px(10));
         int[] tabLabels = {
                 R.string.overlay_tab_themes, R.string.overlay_tab_network,
-                R.string.overlay_tab_apps, R.string.overlay_tab_system
+                R.string.overlay_tab_apps, R.string.overlay_tab_permissions, R.string.overlay_tab_system
         };
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < tabButtons.length; i++) {
             final int idx = i;
             TextView tab = actionButton(context.getString(tabLabels[i]), v -> selectTab(idx));
             tab.setOnFocusChangeListener((v, has) -> {
@@ -129,7 +133,10 @@ public final class SuperSettingsOverlay extends FrameLayout {
         ThemeTokens resolved = themeRegistry.resolve(cfg.theme, cfg.parsedThemeOverrides());
         applyPalette(Palette.fromTokens(resolved));
         titleView.setText(!cfg.settingsTitle.isEmpty() ? cfg.settingsTitle : resolved.settingsTitle);
-        tabs.refresh(cfg, telemetry, update, palette);
+        PermissionStatus perms = tabs.refresh(cfg, telemetry, update, palette);
+        tabButtons[SettingsTabsController.TAB_PERMISSIONS].setText(perms.allGranted
+                ? getContext().getString(R.string.overlay_tab_permissions_ok)
+                : getContext().getString(R.string.overlay_tab_permissions_count, perms.grantedCount, perms.totalCount));
     }
 
     public void applyPalette(Palette p) {
