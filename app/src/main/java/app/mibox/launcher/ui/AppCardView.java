@@ -9,6 +9,7 @@ import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -43,6 +44,7 @@ public final class AppCardView {
     private final TextView label;
     private final float scale;
     private final Palette palette;
+    private boolean handledLongKey;
 
     public AppCardView(
             Context context,
@@ -70,6 +72,26 @@ public final class AppCardView {
         root.setLongClickable(true);
         root.setId(View.generateViewId());
         root.setTag(this);
+        root.setOnKeyListener((v, keyCode, event) -> {
+            if (keyCode != KeyEvent.KEYCODE_DPAD_CENTER && keyCode != KeyEvent.KEYCODE_ENTER) return false;
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                if (event.getRepeatCount() == 0) {
+                    handledLongKey = false;
+                    event.startTracking();
+                    return false;
+                }
+                if (!handledLongKey && (event.isLongPress() || event.getRepeatCount() >= 1)) {
+                    handledLongKey = true;
+                    return v.performLongClick();
+                }
+                return handledLongKey;
+            }
+            if (event.getAction() == KeyEvent.ACTION_UP && handledLongKey) {
+                handledLongKey = false;
+                return true;
+            }
+            return false;
+        });
         TvDrawables.hoverFocus(root);
         if (Build.VERSION.SDK_INT >= 26) root.setDefaultFocusHighlightEnabled(false);
         root.setClipChildren(true);

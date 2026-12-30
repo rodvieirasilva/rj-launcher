@@ -1,12 +1,13 @@
 package app.mibox.launcher.ui;
 
 import android.app.ActivityManager;
-import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.provider.Settings;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import java.util.ArrayList;
@@ -19,8 +20,9 @@ import app.mibox.launcher.config.LauncherConfig;
 import app.mibox.launcher.domain.LauncherState;
 
 /**
- * Long-press TV app context menu (Launch, Add/Remove Favorites, App Settings, Force Stop,
- * Hide, Uninstall) and Android TV system settings intent helper.
+ * Long-press TV app context actions (Launch, Add/Remove Favorites, App Settings, Force Stop,
+ * Hide, Uninstall) rendered through the fully themed {@link AppActionsOverlay}, plus Android TV
+ * system settings intent helper.
  */
 public final class AppActionsController {
 
@@ -31,55 +33,58 @@ public final class AppActionsController {
     private final Context context;
     private final ConfigStore configStore;
     private final TvToastOverlay toastOverlay;
+    private final AppActionsOverlay overlay;
 
-    public AppActionsController(Context context, ConfigStore configStore, TvToastOverlay toastOverlay) {
+    public AppActionsController(
+            Context context, FrameLayout root, float scale,
+            ConfigStore configStore, TvToastOverlay toastOverlay, AppActionsOverlay.Host host) {
         this.context = context;
         this.configStore = configStore;
         this.toastOverlay = toastOverlay;
+        this.overlay = new AppActionsOverlay(context, scale, host);
+        root.addView(overlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
+
+    public boolean isShowing() { return overlay.isShowing(); }
+    public void dismiss() { overlay.dismiss(); }
+    public void applyPalette(Palette palette) { overlay.applyPalette(palette); }
 
     public void showDialog(
             final AppEntry entry,
             final boolean isPinnedCard,
             final LauncherConfig currentConfig,
+            final Palette palette,
             final LaunchCallback launchCallback) {
-        if (entry == null) return;
+        if (entry == null || overlay == null) return;
         final boolean running = isPackageRunning(entry.pkg);
-        final List<String> actions = new ArrayList<>();
-        actions.add(context.getString(R.string.app_action_launch));
-        actions.add(context.getString(isPinnedCard ? R.string.app_action_unpin : R.string.app_action_pin));
-        actions.add(context.getString(R.string.app_action_settings));
-        actions.add(context.getString(running ? R.string.app_action_force_stop_running : R.string.app_action_force_stop));
-        actions.add(context.getString(R.string.app_action_hide));
-        actions.add(context.getString(R.string.app_action_uninstall));
-        actions.add(context.getString(R.string.app_action_cancel));
-
-        new AlertDialog.Builder(context)
-                .setTitle(entry.label)
-                .setItems(actions.toArray(new String[0]), (dialog, which) -> {
+        List<AppActionsOverlay.ActionItem> items = new ArrayList<>();
+        items.add(new AppActionsOverlay.ActionItem(
+                context.getString(R.string.app_action_launch), false,
+                () -> { if (launchCallback != null) launchCallback.onLaunch(entry); }));
+        items.add(new AppActionsOverlay.ActionItem(
+                context.getString(isPinnedCard ? R.string.app_action_unpin : R.string.app_action_pin), false,
+                () -> runSafe(() -> {
                     LauncherState state = new LauncherState(currentConfig, configStore::save);
-                    try {
-                        if (which == 0 && launchCallback != null) {
-                            launchCallback.onLaunch(entry);
-                        } else if (which == 1) {
-                            if (isPinnedCard) state.removePin(entry.pkg);
-                            else state.addPin(entry.pkg, null);
-                        } else if (which == 2) {
-                            openAppSettings(entry.pkg);
-                        } else if (which == 3) {
-                            forceStopApp(entry.pkg);
-                        } else if (which == 4) {
-                            state.toggleHidden(entry.pkg);
-                        } else if (which == 5) {
-                            Intent del = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + entry.pkg));
-                            del.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            context.startActivity(del);
-                        }
-                    } catch (Exception e) {
-                        Toast.makeText(context, e.getMessage(), Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .show();
+                    if (isPinnedCard) state.removePin(entry.pkg);
+                    else state.addPin(entry.pkg, null);
+                })));
+        items.add(new AppActionsOverlay.ActionItem(
+                context.getString(R.string.app_action_settings), false,
+                () -> openAppSettings(entry.pkg)));
+        items.add(new AppActionsOverlay.ActionItem(
+                context.getString(running ? R.string.app_action_force_stop_running : R.string.app_action_force_stop),
+                false, () -> forceStopApp(entry.pkg)));
+        items.add(new AppActionsOverlay.ActionItem(
+                context.getString(R.string.app_action_hide), false,
+                () -> runSafe(() -> new LauncherState(currentConfig, configStore::save).toggleHidden(entry.pkg))));
+        items.add(new AppActionsOverlay.ActionItem(
+                context.getString(R.string.app_action_uninstall), true,
+                () -> requestUninstall(entry.pkg)));
+        items.add(new AppActionsOverlay.ActionItem(
+                context.getString(R.string.app_action_cancel), false, null));
+
+        overlay.show(entry.label, entry.pkg, items, palette);
     }
 
     public void openSystemSettings() {
@@ -97,6 +102,24 @@ public final class AppActionsController {
             }
         }
         Toast.makeText(context, R.string.settings_failed, Toast.LENGTH_SHORT).show();
+    }
+
+    private void runSafe(Runnable action) {
+        try {
+            action.run();
+        } catch (Exception e) {
+            Toast.makeText(context, e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void requestUninstall(String packageName) {
+        Intent del = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + packageName));
+        del.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            context.startActivity(del);
+        } catch (Exception e) {
+            Toast.makeText(context, e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
     }
 
     private boolean isPackageRunning(String packageName) {

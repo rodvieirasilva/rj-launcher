@@ -2,15 +2,19 @@ package app.mibox.launcher.ui;
 
 import android.content.Context;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.animation.PathInterpolator;
+import android.widget.TextView;
 
 import java.util.List;
+
+import app.mibox.launcher.domain.FocusGrid;
 
 /**
  * Handles TV D-pad focus graph wiring across Featured cards, All Apps grid, navigation rail,
  * and header gear button, plus the animated multi-layer glow focus rings.
  */
-final class HomeFocusRouter {
+public final class HomeFocusRouter {
 
     private static final PathInterpolator OUT = new PathInterpolator(0.16f, 1f, 0.3f, 1f);
     private static final PathInterpolator POP = new PathInterpolator(0.34f, 1.56f, 0.64f, 1f);
@@ -87,21 +91,24 @@ final class HomeFocusRouter {
 
         for (int i = 0; i < n; i++) {
             View v = appCards.get(i).root;
-            int r = i / cardColumns;
-            int c = i % cardColumns;
-            v.setNextFocusLeftId(c > 0 ? appCards.get(i - 1).root.getId() : rail.railApps.getId());
-            v.setNextFocusRightId(c < cardColumns - 1 && i + 1 < n ? appCards.get(i + 1).root.getId() : v.getId());
-            v.setNextFocusUpId(r > 0 ? appCards.get(i - cardColumns).root.getId()
-                    : (fn > 0 ? featured.get(Math.min(c, fn - 1)).root.getId() : gearId));
-            int down = i + cardColumns < n ? i + cardColumns : ((n - 1) / cardColumns > r ? n - 1 : i);
-            v.setNextFocusDownId(appCards.get(down).root.getId());
+            int id = v.getId();
+            int l = FocusGrid.left(i, cardColumns);
+            int r = FocusGrid.right(i, n, cardColumns);
+            int u = FocusGrid.up(i, cardColumns);
+            int d = FocusGrid.down(i, n, cardColumns);
+            int col = i % cardColumns;
+            v.setNextFocusLeftId(l != FocusGrid.NONE ? appCards.get(l).root.getId() : rail.railApps.getId());
+            v.setNextFocusRightId(r != FocusGrid.NONE ? appCards.get(r).root.getId() : id);
+            v.setNextFocusUpId(u != FocusGrid.NONE ? appCards.get(u).root.getId()
+                    : (fn > 0 ? featured.get(Math.min(col, fn - 1)).root.getId() : gearId));
+            v.setNextFocusDownId(d != FocusGrid.NONE ? appCards.get(d).root.getId() : id);
         }
 
         int firstFeaturedId = fn > 0 ? featured.get(0).root.getId() : gearId;
         int activeFeaturedId = fn > 0
                 ? featured.get(Math.max(0, Math.min(fn - 1, lastFeatured))).root.getId() : gearId;
 
-        header.gearBtn.setNextFocusLeftId(gearId);
+        header.gearBtn.setNextFocusLeftId(rail.railHome.getId());
         header.gearBtn.setNextFocusRightId(gearId);
         header.gearBtn.setNextFocusUpId(gearId);
         header.gearBtn.setNextFocusDownId(activeFeaturedId);
@@ -120,5 +127,43 @@ final class HomeFocusRouter {
         rail.railSuper.setNextFocusUpId(rail.railApps.getId());
         rail.railSuper.setNextFocusDownId(rail.railSuper.getId());
         rail.railSuper.setNextFocusRightId(firstFeaturedId);
+    }
+
+    /** Produces a concise, deterministic focus descriptor for live telemetry & TV remote E2E verification. */
+    public static String describeFocus(View v) {
+        if (v == null) return "";
+        StringBuilder sb = new StringBuilder();
+        if (v.getTag() instanceof AppCardView) {
+            AppCardView c = (AppCardView) v.getTag();
+            sb.append("card:shelf").append(c.shelf).append(':').append(c.idx);
+        } else if (v.getTag() instanceof String && !((String) v.getTag()).isEmpty()) {
+            sb.append(v.getTag());
+        }
+        CharSequence desc = v.getContentDescription();
+        if (desc != null && desc.length() > 0) {
+            if (sb.length() > 0) sb.append(" / ");
+            sb.append(desc);
+        }
+        String text = extractFirstText(v);
+        if (!text.isEmpty() && sb.indexOf(text) < 0) {
+            if (sb.length() > 0) sb.append(" / ");
+            sb.append(text);
+        }
+        return sb.length() > 0 ? sb.toString() : v.getClass().getSimpleName();
+    }
+
+    private static String extractFirstText(View v) {
+        if (v instanceof TextView) {
+            CharSequence cs = ((TextView) v).getText();
+            if (cs != null && cs.length() > 0) return cs.toString().trim();
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                String t = extractFirstText(vg.getChildAt(i));
+                if (!t.isEmpty()) return t;
+            }
+        }
+        return "";
     }
 }

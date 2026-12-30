@@ -59,6 +59,10 @@ run = "./scripts/deploy-adb.sh"
 description = "Run live API & MCP smoke checks against a running RJ Super Launcher"
 run = "./scripts/smoke-api.sh"
 
+[tasks."test:tv"]
+description = "Run live Android TV remote D-pad E2E navigation & focus tests over ADB"
+run = "./scripts/test-tv-remote-e2e.sh"
+
 [tasks.check]
 description = "Run all pre-commit/CI checks: format:check, shell/workflow lint, BATS script tests, JVM tests (>=80% coverage), Android lint, release build, and secrets"
 run = """

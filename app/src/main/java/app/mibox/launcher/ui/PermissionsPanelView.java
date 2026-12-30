@@ -6,16 +6,20 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import app.mibox.launcher.R;
 import app.mibox.launcher.domain.PermissionStatus;
 
 /**
  * D-pad navigable permissions checklist rendered inside {@link SuperSettingsOverlay}.
- * Shows granted vs. missing permissions with one-click deep links to enable each one.
+ * Preserves focus across refreshes and wires explicit up/down/left/right D-pad navigation.
  */
 final class PermissionsPanelView extends LinearLayout {
 
@@ -37,7 +41,11 @@ final class PermissionsPanelView extends LinearLayout {
     private final OnSelectPermission onSelect;
     private final TextView summaryBanner;
     private final LinearLayout rowsContainer;
+    private final List<LinearLayout> rowViews = new ArrayList<>();
     private Palette palette = Palette.NAVY;
+    private String pendingFocusPermId;
+    private int upTargetId = View.NO_ID;
+    private int downTargetId = View.NO_ID;
 
     PermissionsPanelView(Context context, float scale, OnSelectPermission onSelect) {
         super(context);
@@ -60,9 +68,25 @@ final class PermissionsPanelView extends LinearLayout {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
+    void setBoundaryTargets(int upId, int downId) {
+        this.upTargetId = upId;
+        this.downTargetId = downId;
+        wireFocusGraph();
+    }
+
+    int getFirstRowId() { return rowViews.isEmpty() ? View.NO_ID : rowViews.get(0).getId(); }
+    int getLastRowId() { return rowViews.isEmpty() ? View.NO_ID : rowViews.get(rowViews.size() - 1).getId(); }
+
     void render(PermissionStatus status, Palette p) {
         this.palette = p;
         Context ctx = getContext();
+
+        View focused = findFocus();
+        String restoreId = pendingFocusPermId;
+        if (restoreId == null && focused != null && focused.getTag() instanceof String) {
+            restoreId = (String) focused.getTag();
+        }
+        pendingFocusPermId = null;
 
         if (status.allGranted) {
             summaryBanner.setText(ctx.getString(R.string.perm_summary_all_ok, status.totalCount));
@@ -79,21 +103,51 @@ final class PermissionsPanelView extends LinearLayout {
         }
 
         rowsContainer.removeAllViews();
+        rowViews.clear();
+        LinearLayout focusTarget = null;
         for (PermissionStatus.Item item : status.items) {
-            rowsContainer.addView(buildRow(item), rowLayoutParams());
+            LinearLayout row = buildRow(item);
+            rowsContainer.addView(row, rowLayoutParams());
+            rowViews.add(row);
+            if (restoreId != null && restoreId.equals(item.id)) focusTarget = row;
+        }
+        wireFocusGraph();
+
+        if (focusTarget != null) {
+            final View target = focusTarget;
+            target.requestFocus();
+            post(() -> {
+                if (isShown() && !target.hasFocus()) target.requestFocus();
+            });
+        }
+    }
+
+    private void wireFocusGraph() {
+        int n = rowViews.size();
+        for (int i = 0; i < n; i++) {
+            View v = rowViews.get(i);
+            int id = v.getId();
+            v.setNextFocusLeftId(id);
+            v.setNextFocusRightId(id);
+            v.setNextFocusUpId(i > 0 ? rowViews.get(i - 1).getId()
+                    : (upTargetId != View.NO_ID ? upTargetId : id));
+            v.setNextFocusDownId(i < n - 1 ? rowViews.get(i + 1).getId()
+                    : (downTargetId != View.NO_ID ? downTargetId : id));
         }
     }
 
     private LinearLayout buildRow(final PermissionStatus.Item item) {
         Context ctx = getContext();
         LinearLayout row = new LinearLayout(ctx);
+        row.setId(View.generateViewId());
+        row.setTag(item.id);
         row.setOrientation(HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setFocusable(true);
         row.setFocusableInTouchMode(true);
         row.setClickable(true);
         if (Build.VERSION.SDK_INT >= 26) row.setDefaultFocusHighlightEnabled(false);
-        row.setPadding(px(14), px(9), px(14), px(9));
+        row.setPadding(px(14), px(8), px(14), px(8));
 
         LinearLayout textCol = new LinearLayout(ctx);
         textCol.setOrientation(VERTICAL);
@@ -135,7 +189,10 @@ final class PermissionsPanelView extends LinearLayout {
 
         styleRow(row, item, false);
         row.setOnFocusChangeListener((v, has) -> styleRow(row, item, has));
-        row.setOnClickListener(v -> onSelect.onSelect(item));
+        row.setOnClickListener(v -> {
+            pendingFocusPermId = item.id;
+            onSelect.onSelect(item);
+        });
         return row;
     }
 
@@ -157,7 +214,7 @@ final class PermissionsPanelView extends LinearLayout {
     private LinearLayout.LayoutParams rowLayoutParams() {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = px(7);
+        lp.bottomMargin = px(6);
         return lp;
     }
 

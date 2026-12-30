@@ -114,8 +114,14 @@ public final class LauncherState {
     }
 
     public JSONObject toUiStateJson(String activeScreen, TelemetryStatus telemetry) throws JSONException {
+        return toUiStateJson(activeScreen, "", telemetry);
+    }
+
+    public JSONObject toUiStateJson(String activeScreen, String focusedControl, TelemetryStatus telemetry)
+            throws JSONException {
         JSONObject state = config.toPublicJson();
         state.put("activeScreen", activeScreen != null ? activeScreen : "home");
+        state.put("focusedControl", focusedControl != null ? focusedControl : "");
         if (telemetry != null) {
             state.put("telemetry", telemetry.toJson());
         }

@@ -104,7 +104,8 @@ final class AppAndUiApiHandler {
         String m = req.method;
         String p = req.path;
         if ("GET".equals(m) && "/api/v1/ui/state".equals(p)) {
-            return HttpResponse.json(200, state.toUiStateJson(controller.getActiveScreen(), controller.getTelemetryStatus()));
+            return HttpResponse.json(200, state.toUiStateJson(
+                    controller.getActiveScreen(), controller.getFocusedControl(), controller.getTelemetryStatus()));
         }
         if ("GET".equals(m) && "/api/v1/ui/config".equals(p)) {
             return HttpResponse.json(200, state.getConfig().toPublicJson());

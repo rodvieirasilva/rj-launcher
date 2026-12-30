@@ -99,5 +99,7 @@ public interface LauncherController {
 
     String getActiveScreen();
 
+    default String getFocusedControl() { return ""; }
+
     String readAssetText(String assetPath);
 }

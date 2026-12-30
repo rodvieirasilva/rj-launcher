@@ -74,13 +74,15 @@ public final class HomeSettingsCoordinator {
     }
 
     public void refreshIfOpen() {
-        handler.post(() -> {
-            if (overlay.isShowing()) {
-                overlay.refresh(host.currentConfig(),
-                        SuperLauncherService.getLiveTelemetryStatus(),
-                        SuperLauncherService.getLiveUpdateStatus());
-            }
-        });
+        handler.post(this::refreshNow);
+    }
+
+    public void refreshNow() {
+        if (overlay.isShowing()) {
+            overlay.refresh(host.currentConfig(),
+                    SuperLauncherService.getLiveTelemetryStatus(),
+                    SuperLauncherService.getLiveUpdateStatus());
+        }
     }
 
     private SuperSettingsOverlay.Callbacks buildCallbacks() {

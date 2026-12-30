@@ -50,6 +50,18 @@ teardown() {
   [[ "$output" == *"Unknown option"* ]]
 }
 
+@test "test-tv-remote-e2e.sh --help prints usage and exits 0" {
+  run "${REPO_ROOT}/scripts/test-tv-remote-e2e.sh" --help
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Usage: ./scripts/test-tv-remote-e2e.sh"* ]]
+}
+
+@test "test-tv-remote-e2e.sh rejects unknown flags with exit code 2" {
+  run "${REPO_ROOT}/scripts/test-tv-remote-e2e.sh" --bad-flag
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"Unknown option"* ]]
+}
+
 @test "smoke-api.sh passes end-to-end against a live authenticated mock HTTP/MCP server" {
   command -v python3 >/dev/null || skip "python3 required for mock HTTP E2E test"
   PORT_FILE="${FAKE_BIN}/port"

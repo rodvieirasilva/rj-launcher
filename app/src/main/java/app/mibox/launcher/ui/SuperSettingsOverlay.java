@@ -23,8 +23,8 @@ import app.mibox.launcher.theme.ThemeRegistry;
 import app.mibox.launcher.theme.ThemeTokens;
 
 /**
- * Tabbed, D-pad navigable RJ Super Launcher Settings modal frame.
- * Tab pages and live bindings live in {@link SettingsTabsController}.
+ * Tabbed, D-pad navigable RJ Super Launcher Settings modal frame with strict focus trapping
+ * and focus preservation across live theme & permission refreshes.
  */
 public final class SuperSettingsOverlay extends FrameLayout {
 
@@ -66,7 +66,7 @@ public final class SuperSettingsOverlay extends FrameLayout {
 
         panel = new LinearLayout(context);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(px(28), px(22), px(28), px(22));
+        panel.setPadding(px(28), px(20), px(28), px(20));
 
         LinearLayout headerRow = new LinearLayout(context);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -95,23 +95,25 @@ public final class SuperSettingsOverlay extends FrameLayout {
         for (int i = 0; i < tabButtons.length; i++) {
             final int idx = i;
             TextView tab = actionButton(context.getString(tabLabels[i]), v -> selectTab(idx));
+            tab.setPadding(px(13), px(8), px(13), px(8));
             tab.setOnFocusChangeListener((v, has) -> {
                 if (has && activeTab != idx) selectTab(idx);
                 else styleTab(tab, idx == activeTab, has);
             });
             tabButtons[i] = tab;
-            tabBar.addView(tab, rowItemLp(i == 0 ? 0 : 10));
+            tabBar.addView(tab, rowItemLp(i == 0 ? 0 : 8));
         }
         panel.addView(tabBar);
 
         tabs = new SettingsTabsController(context, scale, build, themeRegistry, callbacks);
         for (LinearLayout page : tabs.pages) panel.addView(page);
+        tabs.bindTabButtons(tabButtons);
 
         ScrollView scroll = new ScrollView(context);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(panel, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        addView(scroll, new FrameLayout.LayoutParams(px(860), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        addView(scroll, new FrameLayout.LayoutParams(px(920), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
         selectTab(SettingsTabsController.TAB_THEMES);
         applyPalette(Palette.NAVY);
@@ -130,6 +132,7 @@ public final class SuperSettingsOverlay extends FrameLayout {
     public boolean isShowing() { return getVisibility() == View.VISIBLE; }
 
     public void refresh(LauncherConfig cfg, TelemetryStatus telemetry, UpdateStatus update) {
+        boolean hadFocus = isShowing() && findFocus() != null;
         ThemeTokens resolved = themeRegistry.resolve(cfg.theme, cfg.parsedThemeOverrides());
         applyPalette(Palette.fromTokens(resolved));
         titleView.setText(!cfg.settingsTitle.isEmpty() ? cfg.settingsTitle : resolved.settingsTitle);
@@ -137,6 +140,10 @@ public final class SuperSettingsOverlay extends FrameLayout {
         tabButtons[SettingsTabsController.TAB_PERMISSIONS].setText(perms.allGranted
                 ? getContext().getString(R.string.overlay_tab_permissions_ok)
                 : getContext().getString(R.string.overlay_tab_permissions_count, perms.grantedCount, perms.totalCount));
+        wireHeaderAndTabFocus();
+        if (hadFocus && findFocus() == null) {
+            tabButtons[activeTab].requestFocus();
+        }
     }
 
     public void applyPalette(Palette p) {
@@ -161,6 +168,26 @@ public final class SuperSettingsOverlay extends FrameLayout {
             tabs.pages[i].setVisibility(i == activeTab ? View.VISIBLE : View.GONE);
             styleTab(tabButtons[i], i == activeTab, tabButtons[i].hasFocus());
         }
+        wireHeaderAndTabFocus();
+    }
+
+    private void wireHeaderAndTabFocus() {
+        int closeId = btnClose.getId();
+        int activeTabId = tabButtons[activeTab].getId();
+        btnClose.setNextFocusLeftId(closeId);
+        btnClose.setNextFocusRightId(closeId);
+        btnClose.setNextFocusUpId(closeId);
+        btnClose.setNextFocusDownId(activeTabId);
+
+        int firstInPage = tabs.getFirstFocusableIdForTab(activeTab);
+        for (int i = 0; i < tabButtons.length; i++) {
+            TextView tab = tabButtons[i];
+            int id = tab.getId();
+            tab.setNextFocusUpId(closeId);
+            tab.setNextFocusLeftId(i > 0 ? tabButtons[i - 1].getId() : id);
+            tab.setNextFocusRightId(i < tabButtons.length - 1 ? tabButtons[i + 1].getId() : id);
+            tab.setNextFocusDownId(firstInPage != View.NO_ID ? firstInPage : id);
+        }
     }
 
     private LinearLayout.LayoutParams rowItemLp(int leftDp) {
@@ -172,6 +199,7 @@ public final class SuperSettingsOverlay extends FrameLayout {
 
     private TextView actionButton(String label, OnClickListener listener) {
         TextView btn = text(label, 14, true);
+        btn.setId(View.generateViewId());
         btn.setFocusable(true);
         btn.setFocusableInTouchMode(true);
         btn.setClickable(true);

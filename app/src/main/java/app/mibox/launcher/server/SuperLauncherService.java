@@ -47,6 +47,7 @@ public final class SuperLauncherService extends Service {
         void onReturnHomeAndRefresh();
         boolean isLauncherForeground();
         String getActiveScreenName();
+        String getFocusedControl();
     }
 
     private static final String TAG = "SuperLauncherService";

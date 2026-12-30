@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -22,12 +23,14 @@ import app.mibox.launcher.domain.PermissionStatus;
 import app.mibox.launcher.theme.ThemeRegistry;
 
 /**
- * Inspects Android runtime/special permissions & TV launcher capabilities and opens the exact
- * system Settings screen (with Android TV-safe fallbacks) so users can grant missing ones in one click.
+ * Inspects Android runtime/special permissions & TV launcher capabilities and opens real,
+ * non-stub Android TV Settings screens (skipping Android TV's {@code frameworkpackagestubs}
+ * no-op stubs) so users can grant missing permissions reliably with the remote.
  */
 public final class PermissionInspector {
 
     private static final int REQ_NOTIFICATIONS = 4101;
+    private static final String TV_SETTINGS_PKG = "com.android.tv.settings";
 
     private PermissionInspector() {}
 
@@ -41,7 +44,7 @@ public final class PermissionInspector {
                 app.getString(R.string.perm_install_apps_desc),
                 canRequestPackageInstalls(app),
                 true,
-                "Settings -> Special app access -> Install unknown apps"));
+                "Settings -> Apps -> Special app access -> Install unknown apps"));
 
         items.add(new PermissionStatus.Item(
                 PermissionStatus.ID_DEFAULT_HOME,
@@ -57,7 +60,7 @@ public final class PermissionInspector {
                 app.getString(R.string.perm_battery_desc),
                 isIgnoringBatteryOptimizations(app),
                 false,
-                "Settings -> Apps -> Battery optimization"));
+                "Settings -> Apps -> Special app access -> Energy optimization"));
 
         items.add(new PermissionStatus.Item(
                 PermissionStatus.ID_NOTIFICATIONS,
@@ -91,25 +94,28 @@ public final class PermissionInspector {
         Uri pkgUri = Uri.parse("package:" + pkg);
 
         if (PermissionStatus.ID_INSTALL_UNKNOWN_APPS.equals(permissionId)) {
-            if (Build.VERSION.SDK_INT >= 26
-                    && tryStart(ctx, new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkgUri))) {
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (tryStartReal(ctx, new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkgUri))) return true;
+                if (tryStartReal(ctx, new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES))) return true;
+            }
+            if (tryTvSettingsActivity(ctx, "com.android.tv.settings.device.apps.specialaccess.SpecialAccessActivity")) return true;
+            if (tryStartReal(ctx, new Intent(Settings.ACTION_SECURITY_SETTINGS))) return true;
+            return tryAppDetailsFallback(ctx, pkgUri);
+        }
+        if (PermissionStatus.ID_DEFAULT_HOME.equals(permissionId)) {
+            if (tryStartReal(ctx, new Intent(Settings.ACTION_HOME_SETTINGS))) return true;
+            if (Build.VERSION.SDK_INT >= 24
+                    && tryStartReal(ctx, new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))) {
                 return true;
             }
             return tryAppDetailsFallback(ctx, pkgUri);
         }
-        if (PermissionStatus.ID_DEFAULT_HOME.equals(permissionId)) {
-            if (tryStart(ctx, new Intent(Settings.ACTION_HOME_SETTINGS))) return true;
-            if (Build.VERSION.SDK_INT >= 24
-                    && tryStart(ctx, new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))) {
-                return true;
-            }
-            return tryStart(ctx, new Intent(Settings.ACTION_SETTINGS));
-        }
         if (PermissionStatus.ID_BATTERY_OPTIMIZATION.equals(permissionId)) {
             if (Build.VERSION.SDK_INT >= 23
-                    && tryStart(ctx, new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) {
+                    && tryStartReal(ctx, new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) {
                 return true;
             }
+            if (tryTvSettingsActivity(ctx, "com.android.tv.settings.device.apps.specialaccess.SpecialAccessActivity")) return true;
             return tryAppDetailsFallback(ctx, pkgUri);
         }
         if (PermissionStatus.ID_NOTIFICATIONS.equals(permissionId)) {
@@ -123,7 +129,7 @@ public final class PermissionInspector {
             if (Build.VERSION.SDK_INT >= 26) {
                 Intent ni = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                         .putExtra(Settings.EXTRA_APP_PACKAGE, pkg);
-                if (tryStart(ctx, ni)) return true;
+                if (tryStartReal(ctx, ni)) return true;
             }
             return tryAppDetailsFallback(ctx, pkgUri);
         }
@@ -135,12 +141,27 @@ public final class PermissionInspector {
     }
 
     private static boolean tryAppDetailsFallback(Context ctx, Uri pkgUri) {
-        return tryStart(ctx, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri))
-                || tryStart(ctx, new Intent(Settings.ACTION_SETTINGS));
+        return tryStartReal(ctx, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri))
+                || tryStartReal(ctx, new Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS))
+                || tryStartReal(ctx, new Intent(Settings.ACTION_SETTINGS))
+                || tryTvSettingsActivity(ctx, "com.android.tv.settings.MainSettings");
     }
 
-    private static boolean tryStart(Context ctx, Intent intent) {
+    private static boolean tryTvSettingsActivity(Context ctx, String className) {
+        return tryStartReal(ctx, new Intent().setComponent(new ComponentName(TV_SETTINGS_PKG, className)));
+    }
+
+    /**
+     * Resolves the intent first and rejects Android TV's {@code frameworkpackagestubs} no-op stubs
+     * so we reliably fall through to a real Settings screen instead of silently doing nothing.
+     */
+    private static boolean tryStartReal(Context ctx, Intent intent) {
         try {
+            ResolveInfo ri = ctx.getPackageManager().resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
+            if (ri == null || ri.activityInfo == null || !ri.activityInfo.exported) return false;
+            String targetPkg = ri.activityInfo.packageName != null ? ri.activityInfo.packageName : "";
+            String targetCls = ri.activityInfo.name != null ? ri.activityInfo.name : "";
+            if (targetPkg.contains("packagestubs") || targetCls.contains("Stub")) return false;
             if (!(ctx instanceof Activity)) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(intent);
             return true;

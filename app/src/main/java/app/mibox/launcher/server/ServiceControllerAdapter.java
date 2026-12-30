@@ -253,5 +253,11 @@ final class ServiceControllerAdapter implements LauncherController {
     }
 
     @Override
+    public String getFocusedControl() {
+        SuperLauncherService.UiBridge bridge = host.getUiBridge();
+        return bridge != null ? bridge.getFocusedControl() : "";
+    }
+
+    @Override
     public String readAssetText(String assetPath) { return appBridge.readAssetText(assetPath); }
 }

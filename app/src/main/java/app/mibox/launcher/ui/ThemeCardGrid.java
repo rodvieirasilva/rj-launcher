@@ -12,14 +12,16 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import app.mibox.launcher.R;
+import app.mibox.launcher.domain.FocusGrid;
 import app.mibox.launcher.theme.ThemeTokens;
 
 /**
- * 3-column D-pad navigable visual theme switcher grid with live 3-color swatches
- * (background, accent, focus ring) for built-in and device-folder themes.
+ * 3-column D-pad navigable visual theme switcher grid with live 3-color swatches,
+ * explicit focus graph wiring, and focus preservation across live theme hot-reloads.
  */
 final class ThemeCardGrid extends LinearLayout {
 
@@ -27,9 +29,15 @@ final class ThemeCardGrid extends LinearLayout {
         void onSelect(ThemeTokens theme);
     }
 
+    private static final int COLS = 3;
+
     private final float s;
     private final OnThemeSelected listener;
+    private final List<LinearLayout> cards = new ArrayList<>();
     private Palette palette = Palette.NAVY;
+    private String pendingFocusThemeId;
+    private int upTargetId = View.NO_ID;
+    private int downTargetId = View.NO_ID;
 
     ThemeCardGrid(Context context, float scale, OnThemeSelected listener) {
         super(context);
@@ -38,13 +46,39 @@ final class ThemeCardGrid extends LinearLayout {
         setOrientation(VERTICAL);
     }
 
+    void setBoundaryTargets(int upId, int downId) {
+        this.upTargetId = upId;
+        this.downTargetId = downId;
+        wireFocusGraph();
+    }
+
+    int getFirstCardId() {
+        return cards.isEmpty() ? View.NO_ID : cards.get(0).getId();
+    }
+
+    int getLastRowCardId() {
+        if (cards.isEmpty()) return View.NO_ID;
+        int lastRowStart = ((cards.size() - 1) / COLS) * COLS;
+        return cards.get(lastRowStart).getId();
+    }
+
     void render(List<ThemeTokens> themes, String activeThemeId, Palette activePalette) {
         this.palette = activePalette != null ? activePalette : Palette.NAVY;
+
+        View currentFocused = findFocus();
+        String restoreId = pendingFocusThemeId;
+        if (restoreId == null && currentFocused != null && currentFocused.getTag() instanceof String) {
+            restoreId = (String) currentFocused.getTag();
+        }
+        pendingFocusThemeId = null;
+
         removeAllViews();
-        int cols = 3;
+        cards.clear();
+
         LinearLayout row = null;
+        LinearLayout focusTarget = null;
         for (int i = 0; i < themes.size(); i++) {
-            if (i % cols == 0) {
+            if (i % COLS == 0) {
                 row = new LinearLayout(getContext());
                 row.setOrientation(HORIZONTAL);
                 LayoutParams rlp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -55,13 +89,17 @@ final class ThemeCardGrid extends LinearLayout {
             boolean isActive = t.id.equals(activeThemeId);
             LinearLayout card = buildThemeCard(t, isActive);
             LayoutParams clp = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (i % cols != 0) clp.leftMargin = px(10);
+            if (i % COLS != 0) clp.leftMargin = px(10);
             row.addView(card, clp);
+            cards.add(card);
+            if (restoreId != null && restoreId.equals(t.id)) {
+                focusTarget = card;
+            }
         }
         if (row != null) {
-            int rem = themes.size() % cols;
+            int rem = themes.size() % COLS;
             if (rem != 0) {
-                for (int j = rem; j < cols; j++) {
+                for (int j = rem; j < COLS; j++) {
                     View spacer = new View(getContext());
                     LayoutParams slp = new LayoutParams(0, 1, 1f);
                     slp.leftMargin = px(10);
@@ -69,10 +107,41 @@ final class ThemeCardGrid extends LinearLayout {
                 }
             }
         }
+
+        wireFocusGraph();
+
+        if (focusTarget != null) {
+            final View target = focusTarget;
+            target.requestFocus();
+            post(() -> {
+                if (isShown() && !target.hasFocus()) target.requestFocus();
+            });
+        }
+    }
+
+    private void wireFocusGraph() {
+        int n = cards.size();
+        for (int i = 0; i < n; i++) {
+            View v = cards.get(i);
+            int id = v.getId();
+            int l = FocusGrid.left(i, COLS);
+            int r = FocusGrid.right(i, n, COLS);
+            int u = FocusGrid.up(i, COLS);
+            int d = FocusGrid.down(i, n, COLS);
+
+            v.setNextFocusLeftId(l != FocusGrid.NONE ? cards.get(l).getId() : id);
+            v.setNextFocusRightId(r != FocusGrid.NONE ? cards.get(r).getId() : id);
+            v.setNextFocusUpId(u != FocusGrid.NONE ? cards.get(u).getId()
+                    : (upTargetId != View.NO_ID ? upTargetId : id));
+            v.setNextFocusDownId(d != FocusGrid.NONE ? cards.get(d).getId()
+                    : (downTargetId != View.NO_ID ? downTargetId : id));
+        }
     }
 
     private LinearLayout buildThemeCard(final ThemeTokens theme, final boolean isActive) {
         LinearLayout card = new LinearLayout(getContext());
+        card.setId(View.generateViewId());
+        card.setTag(theme.id);
         card.setOrientation(HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(px(12), px(10), px(12), px(10));
@@ -114,6 +183,7 @@ final class ThemeCardGrid extends LinearLayout {
         styleThemeCard(card, isActive, false);
         card.setOnFocusChangeListener((v, has) -> styleThemeCard(card, isActive, has));
         card.setOnClickListener(v -> {
+            pendingFocusThemeId = theme.id;
             if (listener != null) listener.onSelect(theme);
         });
         return card;
@@ -159,7 +229,5 @@ final class ThemeCardGrid extends LinearLayout {
         return tv;
     }
 
-    private int px(float v) {
-        return Math.round(v * s);
-    }
+    private int px(float v) { return Math.round(v * s); }
 }
