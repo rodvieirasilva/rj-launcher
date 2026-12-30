@@ -11,8 +11,11 @@ An ultra-fast, zero-bloat Android TV **super launcher** for the **Xiaomi Mi Box 
 5. **Built-in GitHub Releases Auto-Updater** — periodically checks `rodvieirasilva/rj-launcher` GitHub Releases over HTTPS, verifies the `.sha256` checksum asset, shows a non-intrusive TV update toast (foreground only), and upgrades in place via Android `PackageInstaller` while preserving the default HOME binding.
 6. **Extensible Design System, Custom Media & Hot-Reload Theme Engine** — 8 curated TV themes (`navy`, `midnight`, `aurora`, `tokyo-night`, `catppuccin`, `emerald`, `crimson`, `oled`), configurable titles/watermarks/badges (no forced RJ branding on non-RJ themes), custom JSON themes in `/sdcard/Android/data/app.mibox.launcher/files/themes/`, custom wallpaper images (`PNG`/`JPG`/`WebP`), custom animated GIF/WebP or `particles` splash screens, and an opt-in local `.dex`/`.jar` `SplashPlugin` loader (`DexClassLoader`, see [docs/plugins/README.md](docs/plugins/README.md)).
 
-![Home screen](docs/screenshot-home.png)
-![All apps](docs/screenshot-apps.png)
+![Home screen (RJ Navy)](docs/screenshot-home.png)
+![Super Settings — Themes & Design System](docs/screenshot-themes.png)
+![AI Hot-Reloaded Aurora Theme & TV Toast](docs/screenshot-ai-theme.png)
+![Super Settings — LAN REST/MCP & OpenObserve](docs/screenshot-network-api.png)
+![All apps grid](docs/screenshot-apps.png)
 
 ---
 
