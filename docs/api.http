@@ -1,0 +1,189 @@
+@baseUrl = http://192.168.15.211:8788
+@token =
+
+### Health check
+GET {{baseUrl}}/healthz
+
+### Readiness check
+GET {{baseUrl}}/readyz
+
+### Version & Build Metadata
+GET {{baseUrl}}/version
+
+### Prometheus metrics
+GET {{baseUrl}}/metrics
+
+### StatLite v1 JSON metrics
+GET {{baseUrl}}/statlite/metrics
+
+### OpenAPI 3.1 Spec
+GET {{baseUrl}}/openapi.json
+
+### LLM Discovery
+GET {{baseUrl}}/llms.txt
+
+### Device status & telemetry
+GET {{baseUrl}}/api/v1/device
+Authorization: Bearer {{token}}
+
+### List installed apps
+GET {{baseUrl}}/api/v1/apps
+Authorization: Bearer {{token}}
+
+### Launch Stremio
+POST {{baseUrl}}/api/v1/apps/launch
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "packageName": "com.stremio.one"
+}
+
+### Install APK from LAN URL
+POST {{baseUrl}}/api/v1/apps/install
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "url": "http://192.168.15.188/apks/example.apk"
+}
+
+### Uninstall package
+POST {{baseUrl}}/api/v1/apps/uninstall
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "packageName": "com.example.unwanted"
+}
+
+### Get UI State
+GET {{baseUrl}}/api/v1/ui/state
+Authorization: Bearer {{token}}
+
+### Replace pinned apps order
+PUT {{baseUrl}}/api/v1/ui/pins
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "pins": [
+    "com.stremio.one",
+    "org.smarttube.stable",
+    "app.tiviate"
+  ]
+}
+
+### Add a single pin at index 0
+POST {{baseUrl}}/api/v1/ui/pins/add
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "packageName": "com.stremio.one",
+  "index": 0
+}
+
+### Unpin a package
+DELETE {{baseUrl}}/api/v1/ui/pins/com.example.app
+Authorization: Bearer {{token}}
+
+### Set hidden apps
+PUT {{baseUrl}}/api/v1/ui/hidden
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "hidden": []
+}
+
+### Update UI & telemetry preferences
+PUT {{baseUrl}}/api/v1/ui/config
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "theme": "navy",
+  "splashEnabled": true,
+  "splashDurationMs": 10000,
+  "showClock": true,
+  "watermarkText": "R♥J",
+  "shelfScale": 1.0,
+  "otlpIntervalSec": 60
+}
+
+### Display TV Notification Toast
+POST {{baseUrl}}/api/v1/ui/toast
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Homelab",
+  "message": "RJ Super Launcher is online",
+  "durationMs": 4500
+}
+
+### Return to Launcher Home
+POST {{baseUrl}}/api/v1/ui/home
+Authorization: Bearer {{token}}
+
+{}
+
+### Push OpenObserve Telemetry Immediately
+POST {{baseUrl}}/api/v1/telemetry/push
+Authorization: Bearer {{token}}
+
+{}
+
+### MCP Initialize
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "initialize",
+  "params": {}
+}
+
+### MCP List Tools
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "method": "tools/list",
+  "params": {}
+}
+
+### MCP Call get_device_status
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "method": "tools/call",
+  "params": {
+    "name": "get_device_status",
+    "arguments": {}
+  }
+}
+
+### MCP Read Resource mibox://ui/state
+POST {{baseUrl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "jsonrpc": "2.0",
+  "id": 4,
+  "method": "resources/read",
+  "params": {
+    "uri": "mibox://ui/state"
+  }
+}

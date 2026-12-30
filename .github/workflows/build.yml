@@ -11,12 +11,30 @@ permissions:
   contents: read
 
 jobs:
-  apk:
+  secrets:
+    name: Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  verify-and-build:
+    name: Lint, Test (>=80% Coverage) & Build APK
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+
+      - name: Lint and check shell scripts
+        run: |
+          bash -n scripts/*.sh
+          shellcheck -S warning scripts/*.sh
 
       - uses: actions/setup-java@v4
         with:
@@ -27,19 +45,41 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+      - name: Run unit tests and enforce >=80% coverage
+        run: gradle --no-daemon testDebugUnitTest jacocoTestReport jacocoCoverageVerification
 
-      - name: Name the APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk mibox-launcher.apk
+      - name: Run Android Lint
+        run: gradle --no-daemon lintDebug
 
-      - uses: actions/upload-artifact@v4
+      - name: Build debug and minified release APKs
+        run: |
+          gradle --no-daemon assembleDebug assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk rj-super-launcher.apk
+          sha256sum rj-super-launcher.apk > rj-super-launcher.apk.sha256
+          ls -lh rj-super-launcher.apk
+
+      - name: Upload test, coverage, and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: mibox-launcher-apk
-          path: mibox-launcher.apk
+          name: verification-reports
+          path: |
+            app/build/reports/tests/
+            app/build/reports/jacoco/
+            app/build/reports/lint-results-debug.html
 
-      - name: Attach APK to the release (tags only)
+      - name: Upload release APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: rj-super-launcher-apk
+          path: |
+            rj-super-launcher.apk
+            rj-super-launcher.apk.sha256
+
+      - name: Attach APK and SHA-256 to release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: mibox-launcher.apk
+          files: |
+            rj-super-launcher.apk
+            rj-super-launcher.apk.sha256

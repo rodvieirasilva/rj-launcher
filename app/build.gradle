@@ -1,6 +1,59 @@
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Properties
+import java.util.TimeZone
+
 plugins {
-    id 'com.android.application'
+    alias(libs.plugins.android.application)
+    id 'jacoco'
 }
+
+def localProps = new Properties()
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.exists()) {
+    localPropsFile.withInputStream { localProps.load(it) }
+}
+
+def propOrEnv = { String propKey, String envKey, String fallback ->
+    def val = localProps.getProperty(propKey)
+    if (val != null && !val.trim().isEmpty()) return val.trim()
+    def envVal = System.getenv(envKey)
+    if (envVal != null && !envVal.trim().isEmpty()) return envVal.trim()
+    return fallback
+}
+
+def escapeJava = { String value ->
+    return value.replace('\\', '\\\\').replace('"', '\\"')
+}
+
+def resolveGitSha = {
+    try {
+        def proc = ['git', 'rev-parse', '--short=7', 'HEAD'].execute(null, rootDir)
+        proc.waitFor()
+        if (proc.exitValue() == 0) {
+            def sha = proc.text.trim()
+            if (!sha.isEmpty()) return sha
+        }
+    } catch (Exception ignored) {
+        // Fallback when git is unavailable (e.g. source tarball)
+    }
+    return 'unknown'
+}
+
+def buildTimeUtc = {
+    def fmt = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'")
+    fmt.setTimeZone(TimeZone.getTimeZone('UTC'))
+    return fmt.format(new Date())
+}()
+
+def gitSha = resolveGitSha()
+def defaultOtlpEndpoint = propOrEnv('rj.otlp.endpoint', 'RJ_OTLP_ENDPOINT', '')
+def defaultOtlpHostHeader = propOrEnv('rj.otlp.hostHeader', 'RJ_OTLP_HOST_HEADER', 'observe.home.arpa')
+def defaultOtlpUser = propOrEnv('rj.otlp.user', 'RJ_OTLP_USER', '')
+def defaultOtlpPassword = propOrEnv('rj.otlp.password', 'RJ_OTLP_PASSWORD', '')
+def defaultOtlpHostName = propOrEnv('rj.otlp.hostName', 'RJ_OTLP_HOST_NAME', 'mibox4')
+def defaultApiPort = propOrEnv('rj.api.port', 'RJ_API_PORT', '8788').toInteger()
+def defaultApiToken = propOrEnv('rj.api.token', 'RJ_API_TOKEN', '')
 
 android {
     namespace 'app.mibox.launcher'
@@ -10,8 +63,23 @@ android {
         applicationId 'app.mibox.launcher'
         minSdk 21
         targetSdk 34
-        versionCode 1
-        versionName '1.0.0'
+        versionCode 2
+        versionName '2.0.0'
+
+        buildConfigField 'String', 'GIT_SHA', "\"${escapeJava(gitSha)}\""
+        buildConfigField 'String', 'BUILD_TIME_UTC', "\"${escapeJava(buildTimeUtc)}\""
+        buildConfigField 'String', 'REPO_URL', '"https://github.com/rodvieirasilva/rj-launcher"'
+        buildConfigField 'String', 'DEFAULT_OTLP_ENDPOINT', "\"${escapeJava(defaultOtlpEndpoint)}\""
+        buildConfigField 'String', 'DEFAULT_OTLP_HOST_HEADER', "\"${escapeJava(defaultOtlpHostHeader)}\""
+        buildConfigField 'String', 'DEFAULT_OTLP_USER', "\"${escapeJava(defaultOtlpUser)}\""
+        buildConfigField 'String', 'DEFAULT_OTLP_PASSWORD', "\"${escapeJava(defaultOtlpPassword)}\""
+        buildConfigField 'String', 'DEFAULT_OTLP_HOST_NAME', "\"${escapeJava(defaultOtlpHostName)}\""
+        buildConfigField 'int', 'DEFAULT_API_PORT', "${defaultApiPort}"
+        buildConfigField 'String', 'DEFAULT_API_TOKEN', "\"${escapeJava(defaultApiToken)}\""
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     // A fixed debug key (committed on purpose) so that every build is signed
@@ -40,5 +108,89 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    testOptions {
+        unitTests {
+            returnDefaultValues = true
+            all {
+                jacoco {
+                    includeNoLocationClasses = true
+                    excludes = ['jdk.internal.*']
+                }
+            }
+        }
+    }
+
+    lint {
+        abortOnError true
+        checkReleaseBuilds false
+        htmlReport true
+        xmlReport true
+        disable 'MissingTvBanner', 'OldTargetApi', 'GradleDependency', 'NewerVersionAvailable'
+    }
+}
+
+dependencies {
+    testImplementation libs.junit
+    testImplementation libs.org.json
+}
+
+jacoco {
+    toolVersion = libs.versions.jacoco.get()
+}
+
+def jacocoExcludes = [
+        '**/R.class',
+        '**/R$*.class',
+        '**/BuildConfig.*',
+        '**/Manifest*.*',
+        '**/*Test*.*',
+        '**/MainActivity*.class',
+        '**/RjSplash*.class',
+        '**/AppEntry*.class',
+        '**/ui/**',
+        '**/config/ConfigStore*.class',
+        '**/telemetry/HostMetricsCollector*.class',
+        '**/telemetry/OtlpReporter*.class',
+        '**/server/SuperLauncherService*.class',
+        '**/installer/ApkInstaller*.class',
+        '**/installer/InstallResultReceiver*.class',
+]
+
+def jacocoClassTree = {
+    fileTree(dir: "${buildDir}/intermediates/javac/debug/compileDebugJavaWithJavac/classes", excludes: jacocoExcludes)
+}
+
+tasks.register('jacocoTestReport', JacocoReport) {
+    dependsOn 'testDebugUnitTest'
+    reports {
+        xml.required = true
+        html.required = true
+    }
+    sourceDirectories.setFrom(files("${projectDir}/src/main/java"))
+    classDirectories.setFrom(files(jacocoClassTree()))
+    executionData.setFrom(fileTree(dir: buildDir, includes: [
+            'jacoco/testDebugUnitTest.exec',
+            'outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec'
+    ]))
+}
+
+tasks.register('jacocoCoverageVerification', JacocoCoverageVerification) {
+    dependsOn 'jacocoTestReport'
+    sourceDirectories.setFrom(files("${projectDir}/src/main/java"))
+    classDirectories.setFrom(files(jacocoClassTree()))
+    executionData.setFrom(fileTree(dir: buildDir, includes: [
+            'jacoco/testDebugUnitTest.exec',
+            'outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec'
+    ]))
+    violationRules {
+        rule {
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 0.80
+            }
+        }
     }
 }

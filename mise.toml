@@ -1,0 +1,68 @@
+[tools]
+java = "temurin-17.0.21.1+2"
+gradle = "8.9.0"
+gitleaks = "8.30.1"
+shellcheck = "0.12.0"
+shfmt = "3.15.0"
+actionlint = "1.7.12"
+
+[env]
+ANDROID_HOME = "{{ env.ANDROID_HOME | default(value=env.HOME ~ '/Android/Sdk') }}"
+
+[tasks.dev]
+description = "Assemble debug APK"
+run = "gradle --no-daemon assembleDebug"
+
+[tasks.build]
+description = "Assemble minified R8 release APK and SHA-256 checksum"
+run = """
+gradle --no-daemon assembleRelease
+sha256sum app/build/outputs/apk/release/app-release.apk > app/build/outputs/apk/release/app-release.apk.sha256
+ls -lh app/build/outputs/apk/release/app-release.apk
+"""
+
+[tasks.test]
+description = "Run JVM unit tests and enforce >=80% JaCoCo coverage"
+run = "gradle --no-daemon testDebugUnitTest jacocoTestReport jacocoCoverageVerification"
+
+[tasks.lint]
+description = "Run Android Lint, bash syntax checks, shellcheck, and actionlint"
+run = """
+gradle --no-daemon lintDebug
+bash -n scripts/*.sh
+shellcheck -S warning scripts/*.sh
+actionlint
+"""
+
+[tasks.format]
+description = "Format shell scripts with shfmt"
+run = "shfmt -w -i 2 -ci scripts/"
+
+[tasks."format:check"]
+description = "Verify shell script formatting with shfmt"
+run = "shfmt -d -i 2 -ci scripts/"
+
+[tasks.secrets]
+description = "Scan repository and git history with gitleaks"
+run = "gitleaks git --no-banner --redact"
+
+[tasks."deploy-adb"]
+description = "Build and install release APK on Mi Box 4 over ADB"
+run = "./scripts/deploy-adb.sh"
+
+[tasks.smoke]
+description = "Run live API & MCP smoke checks against a running RJ Super Launcher"
+run = "./scripts/smoke-api.sh"
+
+[tasks.check]
+description = "Run all pre-commit/CI checks: format:check, shell/workflow lint, test (>=80% coverage), Android lint, release build, and secrets"
+run = """
+shfmt -d -i 2 -ci scripts/
+bash -n scripts/*.sh
+shellcheck -S warning scripts/*.sh
+actionlint
+gradle --no-daemon testDebugUnitTest jacocoTestReport jacocoCoverageVerification lintDebug assembleRelease
+sha256sum app/build/outputs/apk/release/app-release.apk > app/build/outputs/apk/release/app-release.apk.sha256
+ls -lh app/build/outputs/apk/release/app-release.apk
+gitleaks git --no-banner --redact
+"""

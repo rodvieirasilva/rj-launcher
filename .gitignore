@@ -1,10 +1,16 @@
 .gradle/
+.build/
 build/
 app/build/
 local.properties
+.env
+.env.local
+*.local.txt
 .idea/
 *.iml
 .DS_Store
 captures/
 *.apk
+*.aab
+*.sha256
 !app/debug.keystore
