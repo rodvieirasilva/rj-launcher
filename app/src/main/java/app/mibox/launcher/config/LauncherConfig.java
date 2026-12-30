@@ -8,6 +8,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+
+import app.mibox.launcher.theme.ThemeTokens;
 
 /**
  * Immutable runtime configuration for RJ Super Launcher:
@@ -24,6 +27,8 @@ public final class LauncherConfig {
     public static final List<String> DEFAULT_PINS = Collections.unmodifiableList(
             Arrays.asList("com.stremio.one", "org.smarttube.stable", "app.tiviate"));
 
+    public static final String DEFAULT_UPDATE_REPO = "rodvieirasilva/rj-launcher";
+
     public final int apiPort;
     public final String apiToken;
     public final boolean apiEnabled;
@@ -37,7 +42,13 @@ public final class LauncherConfig {
     public final String environment;
     public final int otlpIntervalSec;
 
+    public final boolean autoUpdateEnabled;
+    public final boolean autoUpdateAutoInstall;
+    public final String autoUpdateRepo;
+    public final int autoUpdateCheckIntervalHours;
+
     public final String theme;
+    public final String themeOverridesJson;
     public final boolean splashEnabled;
     public final int splashDurationMs;
     public final boolean showClock;
@@ -47,6 +58,7 @@ public final class LauncherConfig {
 
     public final List<String> pinnedPackages;
     public final List<String> hiddenPackages;
+    public final List<ManagedAppSpec> managedApps;
 
     private LauncherConfig(Builder b) {
         this.apiPort = clamp(b.apiPort, 1024, 65535);
@@ -62,7 +74,15 @@ public final class LauncherConfig {
         this.environment = b.environment == null || b.environment.trim().isEmpty() ? "homelab" : b.environment.trim();
         this.otlpIntervalSec = clamp(b.otlpIntervalSec, 15, 3600);
 
-        this.theme = VALID_THEMES.contains(b.theme) ? b.theme : THEME_NAVY;
+        this.autoUpdateEnabled = b.autoUpdateEnabled;
+        this.autoUpdateAutoInstall = b.autoUpdateAutoInstall;
+        this.autoUpdateRepo = b.autoUpdateRepo == null || b.autoUpdateRepo.trim().isEmpty()
+                ? DEFAULT_UPDATE_REPO : b.autoUpdateRepo.trim();
+        this.autoUpdateCheckIntervalHours = clamp(b.autoUpdateCheckIntervalHours, 1, 168);
+
+        String normalizedTheme = b.theme != null ? b.theme.trim().toLowerCase(Locale.US) : THEME_NAVY;
+        this.theme = ThemeTokens.isValidId(normalizedTheme) ? normalizedTheme : THEME_NAVY;
+        this.themeOverridesJson = nonNull(b.themeOverridesJson);
         this.splashEnabled = b.splashEnabled;
         this.splashDurationMs = clamp(b.splashDurationMs, 0, 30000);
         this.showClock = b.showClock;
@@ -72,6 +92,7 @@ public final class LauncherConfig {
 
         this.pinnedPackages = Collections.unmodifiableList(new ArrayList<>(b.pinnedPackages));
         this.hiddenPackages = Collections.unmodifiableList(new ArrayList<>(b.hiddenPackages));
+        this.managedApps = Collections.unmodifiableList(new ArrayList<>(b.managedApps));
     }
 
     public static Builder builder() {
@@ -94,6 +115,15 @@ public final class LauncherConfig {
         return otlpEnabled && !otlpEndpoint.isEmpty();
     }
 
+    public JSONObject parsedThemeOverrides() {
+        if (themeOverridesJson.isEmpty()) return new JSONObject();
+        try {
+            return new JSONObject(themeOverridesJson);
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
     /** Public/redacted view safe to expose over REST API and MCP (never contains passwords or tokens). */
     public JSONObject toPublicJson() throws JSONException {
         JSONObject o = new JSONObject();
@@ -109,7 +139,13 @@ public final class LauncherConfig {
         o.put("environment", environment);
         o.put("otlpIntervalSec", otlpIntervalSec);
 
+        o.put("autoUpdateEnabled", autoUpdateEnabled);
+        o.put("autoUpdateAutoInstall", autoUpdateAutoInstall);
+        o.put("autoUpdateRepo", autoUpdateRepo);
+        o.put("autoUpdateCheckIntervalHours", autoUpdateCheckIntervalHours);
+
         o.put("theme", theme);
+        o.put("themeOverrides", parsedThemeOverrides());
         o.put("splashEnabled", splashEnabled);
         o.put("splashDurationMs", splashDurationMs);
         o.put("showClock", showClock);
@@ -119,6 +155,11 @@ public final class LauncherConfig {
 
         o.put("pins", new JSONArray(pinnedPackages));
         o.put("hidden", new JSONArray(hiddenPackages));
+        JSONArray managed = new JSONArray();
+        for (ManagedAppSpec spec : managedApps) {
+            managed.put(spec.toJson());
+        }
+        o.put("managedApps", managed);
         return o;
     }
 
@@ -145,7 +186,24 @@ public final class LauncherConfig {
         if (o.has("hostName")) b.hostName(o.optString("hostName", defaults.hostName));
         if (o.has("environment")) b.environment(o.optString("environment", defaults.environment));
         if (o.has("otlpIntervalSec")) b.otlpIntervalSec(o.optInt("otlpIntervalSec", defaults.otlpIntervalSec));
+        if (o.has("autoUpdateEnabled")) {
+            b.autoUpdateEnabled(o.optBoolean("autoUpdateEnabled", defaults.autoUpdateEnabled));
+        }
+        if (o.has("autoUpdateAutoInstall")) {
+            b.autoUpdateAutoInstall(o.optBoolean("autoUpdateAutoInstall", defaults.autoUpdateAutoInstall));
+        }
+        if (o.has("autoUpdateRepo")) {
+            b.autoUpdateRepo(o.optString("autoUpdateRepo", defaults.autoUpdateRepo));
+        }
+        if (o.has("autoUpdateCheckIntervalHours")) {
+            b.autoUpdateCheckIntervalHours(
+                    o.optInt("autoUpdateCheckIntervalHours", defaults.autoUpdateCheckIntervalHours));
+        }
         if (o.has("theme")) b.theme(o.optString("theme", defaults.theme));
+        if (o.has("themeOverrides")) {
+            JSONObject ov = o.optJSONObject("themeOverrides");
+            b.themeOverridesJson(ov != null && ov.length() > 0 ? ov.toString() : "");
+        }
         if (o.has("splashEnabled")) b.splashEnabled(o.optBoolean("splashEnabled", defaults.splashEnabled));
         if (o.has("splashDurationMs")) b.splashDurationMs(o.optInt("splashDurationMs", defaults.splashDurationMs));
         if (o.has("showClock")) b.showClock(o.optBoolean("showClock", defaults.showClock));
@@ -154,7 +212,23 @@ public final class LauncherConfig {
         if (o.has("logLevel")) b.logLevel(o.optString("logLevel", defaults.logLevel));
         if (o.has("pins")) b.pinnedPackages(readStringList(o.optJSONArray("pins")));
         if (o.has("hidden")) b.hiddenPackages(readStringList(o.optJSONArray("hidden")));
+        if (o.has("managedApps")) b.managedApps(readManagedApps(o.optJSONArray("managedApps")));
         return b.build();
+    }
+
+    private static List<ManagedAppSpec> readManagedApps(JSONArray arr) {
+        List<ManagedAppSpec> list = new ArrayList<>();
+        if (arr == null) return list;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject obj = arr.optJSONObject(i);
+            if (obj == null) continue;
+            try {
+                list.add(ManagedAppSpec.fromJson(obj));
+            } catch (IllegalArgumentException ignored) {
+                // skip corrupt saved entry
+            }
+        }
+        return list;
     }
 
     private static List<String> readStringList(JSONArray arr) {
@@ -191,7 +265,13 @@ public final class LauncherConfig {
         private String environment = "homelab";
         private int otlpIntervalSec = 60;
 
+        private boolean autoUpdateEnabled = true;
+        private boolean autoUpdateAutoInstall = false;
+        private String autoUpdateRepo = DEFAULT_UPDATE_REPO;
+        private int autoUpdateCheckIntervalHours = 6;
+
         private String theme = THEME_NAVY;
+        private String themeOverridesJson = "";
         private boolean splashEnabled = true;
         private int splashDurationMs = 10000;
         private boolean showClock = true;
@@ -201,6 +281,7 @@ public final class LauncherConfig {
 
         private List<String> pinnedPackages = new ArrayList<>(DEFAULT_PINS);
         private List<String> hiddenPackages = new ArrayList<>();
+        private List<ManagedAppSpec> managedApps = new ArrayList<>();
 
         public Builder() {}
 
@@ -216,7 +297,12 @@ public final class LauncherConfig {
             this.hostName = src.hostName;
             this.environment = src.environment;
             this.otlpIntervalSec = src.otlpIntervalSec;
+            this.autoUpdateEnabled = src.autoUpdateEnabled;
+            this.autoUpdateAutoInstall = src.autoUpdateAutoInstall;
+            this.autoUpdateRepo = src.autoUpdateRepo;
+            this.autoUpdateCheckIntervalHours = src.autoUpdateCheckIntervalHours;
             this.theme = src.theme;
+            this.themeOverridesJson = src.themeOverridesJson;
             this.splashEnabled = src.splashEnabled;
             this.splashDurationMs = src.splashDurationMs;
             this.showClock = src.showClock;
@@ -225,6 +311,7 @@ public final class LauncherConfig {
             this.logLevel = src.logLevel;
             this.pinnedPackages = new ArrayList<>(src.pinnedPackages);
             this.hiddenPackages = new ArrayList<>(src.hiddenPackages);
+            this.managedApps = new ArrayList<>(src.managedApps);
         }
 
         public Builder apiPort(int v) { this.apiPort = v; return this; }
@@ -238,7 +325,12 @@ public final class LauncherConfig {
         public Builder hostName(String v) { this.hostName = v; return this; }
         public Builder environment(String v) { this.environment = v; return this; }
         public Builder otlpIntervalSec(int v) { this.otlpIntervalSec = v; return this; }
+        public Builder autoUpdateEnabled(boolean v) { this.autoUpdateEnabled = v; return this; }
+        public Builder autoUpdateAutoInstall(boolean v) { this.autoUpdateAutoInstall = v; return this; }
+        public Builder autoUpdateRepo(String v) { this.autoUpdateRepo = v; return this; }
+        public Builder autoUpdateCheckIntervalHours(int v) { this.autoUpdateCheckIntervalHours = v; return this; }
         public Builder theme(String v) { this.theme = v; return this; }
+        public Builder themeOverridesJson(String v) { this.themeOverridesJson = v; return this; }
         public Builder splashEnabled(boolean v) { this.splashEnabled = v; return this; }
         public Builder splashDurationMs(int v) { this.splashDurationMs = v; return this; }
         public Builder showClock(boolean v) { this.showClock = v; return this; }
@@ -251,6 +343,10 @@ public final class LauncherConfig {
         }
         public Builder hiddenPackages(List<String> v) {
             this.hiddenPackages = v != null ? new ArrayList<>(v) : new ArrayList<String>();
+            return this;
+        }
+        public Builder managedApps(List<ManagedAppSpec> v) {
+            this.managedApps = v != null ? new ArrayList<>(v) : new ArrayList<ManagedAppSpec>();
             return this;
         }
 

@@ -109,11 +109,39 @@ public class LauncherConfigAndStateTest {
         LauncherState state = new LauncherState(LauncherConfig.builder().build(), null);
         expectIllegalArg(() -> state.addPin("badpkg", null));
         expectIllegalArg(() -> state.replacePins(Collections.singletonList("bad pkg")));
-        expectIllegalArg(() -> state.applyConfigPatch(new JSONObject("{\"theme\":\"neon\"}")));
+        expectIllegalArg(() -> state.applyConfigPatch(new JSONObject("{\"theme\":\"BAD THEME!\"}")));
+        expectIllegalArg(() -> state.applyConfigPatch(new JSONObject("{\"themeOverrides\":{\"colors\":{\"accent\":\"nope\"}}}")));
         expectIllegalArg(() -> state.applyConfigPatch(new JSONObject("{\"otlpIntervalSec\":5}")));
         expectIllegalArg(() -> state.applyConfigPatch(new JSONObject("{\"otlpEndpoint\":\"file:///etc/passwd\"}")));
         expectIllegalArg(() -> state.applyConfigPatch(new JSONObject("{\"shelfScale\":2.5}")));
         expectIllegalArg(() -> state.applyConfigPatch(new JSONObject("{\"splashDurationMs\":99999}")));
+        expectIllegalArg(() -> state.applyConfigPatch(new JSONObject("{\"autoUpdateCheckIntervalHours\":0}")));
+        expectIllegalArg(() -> state.applyConfigPatch(new JSONObject("{\"autoUpdateRepo\":\"invalid\"}")));
+    }
+
+    @Test
+    public void changingOtlpEndpointClearsStoredCredentialsAndSyncWorks() throws Exception {
+        LauncherConfig initial = LauncherConfig.builder()
+                .otlpEndpoint("http://192.168.15.188/api/default/v1/metrics")
+                .otlpUser("admin")
+                .otlpPassword("secret")
+                .build();
+        LauncherState state = new LauncherState(initial, null);
+
+        // Changing endpoint without resupplying credentials clears Basic auth to prevent exfiltration
+        state.applyConfigPatch(new JSONObject()
+                .put("otlpEndpoint", "https://other.example/v1/metrics")
+                .put("autoUpdateEnabled", false)
+                .put("autoUpdateCheckIntervalHours", 12)
+                .put("autoUpdateRepo", "rodvieirasilva/rj-launcher"));
+        assertFalse(state.getConfig().hasOtlpCredentials());
+        assertFalse(state.getConfig().autoUpdateEnabled);
+        assertEquals(12, state.getConfig().autoUpdateCheckIntervalHours);
+
+        // External sync keeps LauncherState aligned with TV UI ConfigStore edits
+        LauncherConfig external = state.getConfig().toBuilder().theme(LauncherConfig.THEME_AURORA).build();
+        state.syncFromExternal(external);
+        assertEquals(LauncherConfig.THEME_AURORA, state.getConfig().theme);
     }
 
     @Test

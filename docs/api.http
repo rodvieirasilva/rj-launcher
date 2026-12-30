@@ -1,4 +1,4 @@
-@baseUrl = http://192.168.15.211:8788
+@baseUrl = http://mibox4.home.arpa:8788
 @token =
 
 ### Health check
@@ -45,7 +45,7 @@ Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "url": "http://192.168.15.188/apks/example.apk"
+  "url": "https://example.com/apks/example.apk"
 }
 
 ### Uninstall package
@@ -131,6 +131,59 @@ Authorization: Bearer {{token}}
 
 ### Push OpenObserve Telemetry Immediately
 POST {{baseUrl}}/api/v1/telemetry/push
+Authorization: Bearer {{token}}
+
+{}
+
+### Get Auto-Update Status
+GET {{baseUrl}}/api/v1/update/status
+Authorization: Bearer {{token}}
+
+### Check GitHub Releases for Launcher Update
+POST {{baseUrl}}/api/v1/update/check
+Authorization: Bearer {{token}}
+
+{}
+
+### Install Verified Latest GitHub Release Update
+POST {{baseUrl}}/api/v1/update/install
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "force": false
+}
+
+### List Built-In & Custom Folder Themes
+GET {{baseUrl}}/api/v1/themes
+Authorization: Bearer {{token}}
+
+### Create or Update a Custom Folder Theme & Hot-Reload TV
+PUT {{baseUrl}}/api/v1/themes/sunset-glow
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Sunset Glow",
+  "extends": "navy",
+  "colors": {
+    "bg": "#1A0B14",
+    "accent": "#FF7A59",
+    "ring": "#FFD166"
+  },
+  "layout": {
+    "cardRadiusDp": 16,
+    "cardColumns": 6
+  },
+  "backdrop": {
+    "style": "aurora",
+    "showHearts": false
+  },
+  "activate": true
+}
+
+### Reload Custom Themes From Device Folder
+POST {{baseUrl}}/api/v1/themes/reload
 Authorization: Bearer {{token}}
 
 {}

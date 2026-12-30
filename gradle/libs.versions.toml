@@ -2,11 +2,13 @@
 agp = "8.5.2"
 junit = "4.13.2"
 orgJson = "20240303"
+nanohttpd = "2.3.1"
 jacoco = "0.8.12"
 
 [libraries]
 junit = { module = "junit:junit", version.ref = "junit" }
 org-json = { module = "org.json:json", version.ref = "orgJson" }
+nanohttpd = { module = "org.nanohttpd:nanohttpd", version.ref = "nanohttpd" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

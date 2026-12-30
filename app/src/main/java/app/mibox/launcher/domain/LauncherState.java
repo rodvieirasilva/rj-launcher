@@ -9,8 +9,12 @@ import java.util.List;
 import java.util.Locale;
 
 import app.mibox.launcher.config.LauncherConfig;
+import app.mibox.launcher.config.ManagedAppSpec;
 import app.mibox.launcher.core.AppLogger;
 import app.mibox.launcher.core.UrlValidator;
+import app.mibox.launcher.theme.BuiltInThemes;
+import app.mibox.launcher.theme.ThemeTokens;
+import app.mibox.launcher.updater.GitHubReleaseParser;
 
 /**
  * Pure-JVM state manager for pinned apps, hidden apps, and validated UI/telemetry configuration patches.
@@ -34,6 +38,13 @@ public final class LauncherState {
 
     public LauncherConfig getConfig() {
         return config;
+    }
+
+    /** Keeps in-memory state in sync when UI overlays persist directly to ConfigStore. */
+    public synchronized void syncFromExternal(LauncherConfig updated) {
+        if (updated != null) {
+            this.config = updated;
+        }
     }
 
     public synchronized LauncherConfig replacePins(List<String> requested) {
@@ -124,11 +135,28 @@ public final class LauncherState {
         LauncherConfig.Builder b = config.toBuilder();
 
         if (patch.has("theme")) {
-            String theme = patch.optString("theme", "").trim();
-            if (!LauncherConfig.VALID_THEMES.contains(theme)) {
-                throw new IllegalArgumentException("Unsupported theme: " + theme);
+            String theme = patch.optString("theme", "").trim().toLowerCase(Locale.US);
+            if (!ThemeTokens.isValidId(theme)) {
+                throw new IllegalArgumentException("Invalid theme id: " + theme);
             }
             b.theme(theme);
+        }
+        if (patch.has("themeOverrides")) {
+            if (patch.isNull("themeOverrides")) {
+                b.themeOverridesJson("");
+            } else {
+                JSONObject ov = patch.optJSONObject("themeOverrides");
+                if (ov == null) {
+                    throw new IllegalArgumentException("themeOverrides must be a JSON object or null");
+                }
+                if (ov.length() == 0) {
+                    b.themeOverridesJson("");
+                } else {
+                    // Validate all color/layout/backdrop token values before saving
+                    BuiltInThemes.NAVY.withOverrides(ov);
+                    b.themeOverridesJson(ov.toString());
+                }
+            }
         }
         if (patch.has("splashEnabled")) {
             b.splashEnabled(patch.optBoolean("splashEnabled", config.splashEnabled));
@@ -170,14 +198,24 @@ public final class LauncherState {
         }
         if (patch.has("otlpEndpoint")) {
             String ep = patch.optString("otlpEndpoint", "").trim();
+            String nextEndpoint;
             if (!ep.isEmpty()) {
                 UrlValidator.Result res = UrlValidator.validateTelemetryUrl(ep);
                 if (!res.valid) {
                     throw new IllegalArgumentException("Invalid otlpEndpoint: " + res.error);
                 }
-                b.otlpEndpoint(res.normalizedUrl);
+                nextEndpoint = res.normalizedUrl;
             } else {
-                b.otlpEndpoint("");
+                nextEndpoint = "";
+            }
+            b.otlpEndpoint(nextEndpoint);
+            // Prevent credential exfiltration: changing the OTLP endpoint clears stored Basic credentials
+            // unless new credentials are explicitly provided in the same patch.
+            if (!nextEndpoint.equals(config.otlpEndpoint)
+                    && !patch.has("otlpUser")
+                    && !patch.has("otlpPassword")) {
+                b.otlpUser("");
+                b.otlpPassword("");
             }
         }
         if (patch.has("otlpHostHeader")) {
@@ -214,6 +252,26 @@ public final class LauncherState {
             }
             b.otlpIntervalSec(interval);
         }
+        if (patch.has("autoUpdateEnabled")) {
+            b.autoUpdateEnabled(patch.optBoolean("autoUpdateEnabled", config.autoUpdateEnabled));
+        }
+        if (patch.has("autoUpdateAutoInstall")) {
+            b.autoUpdateAutoInstall(patch.optBoolean("autoUpdateAutoInstall", config.autoUpdateAutoInstall));
+        }
+        if (patch.has("autoUpdateCheckIntervalHours")) {
+            int hours = patch.optInt("autoUpdateCheckIntervalHours", config.autoUpdateCheckIntervalHours);
+            if (hours < 1 || hours > 168) {
+                throw new IllegalArgumentException("autoUpdateCheckIntervalHours must be between 1 and 168");
+            }
+            b.autoUpdateCheckIntervalHours(hours);
+        }
+        if (patch.has("autoUpdateRepo")) {
+            String repo = patch.optString("autoUpdateRepo", "").trim();
+            if (!GitHubReleaseParser.isValidRepoSlug(repo)) {
+                throw new IllegalArgumentException("Invalid autoUpdateRepo (expected owner/repo): " + repo);
+            }
+            b.autoUpdateRepo(repo);
+        }
         if (patch.has("apiToken")) {
             b.apiToken(patch.optString("apiToken", ""));
         }
@@ -236,6 +294,22 @@ public final class LauncherState {
                 }
                 b.hiddenPackages(validatePackageList(list, MAX_HIDDEN));
             }
+        }
+        if (patch.has("managedApps")) {
+            JSONArray arr = patch.optJSONArray("managedApps");
+            if (arr == null) {
+                throw new IllegalArgumentException("managedApps must be an array");
+            }
+            List<ManagedAppSpec> specs = new ArrayList<>();
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (int i = 0; i < arr.length() && specs.size() < 32; i++) {
+                JSONObject item = arr.optJSONObject(i);
+                ManagedAppSpec spec = ManagedAppSpec.fromJson(item);
+                if (seen.add(spec.packageName)) {
+                    specs.add(spec);
+                }
+            }
+            b.managedApps(specs);
         }
 
         return commit(b.build());

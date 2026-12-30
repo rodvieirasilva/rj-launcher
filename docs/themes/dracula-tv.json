@@ -1,0 +1,36 @@
+{
+  "id": "dracula-tv",
+  "name": "Dracula TV",
+  "description": "Classic Dracula dark purple with pink and cyan highlights",
+  "extends": "midnight",
+  "colors": {
+    "bg": "#1E1F29",
+    "bgMid": "#282A36",
+    "bgDeep": "#303344",
+    "surface": "#282A36",
+    "raised": "#343746",
+    "ink": "#F8F8F2",
+    "inkDim": "#D6D8E8",
+    "muted": "#6272A4",
+    "accent": "#BD93F9",
+    "ring": "#FF79C6",
+    "onText": "#F8F8F2",
+    "railStart": "#EB191A23",
+    "railEnd": "#99191A23",
+    "brandStart": "#FF79C6",
+    "brandEnd": "#BD93F9"
+  },
+  "layout": {
+    "cardRadiusDp": 14,
+    "heroRadiusDp": 18,
+    "panelRadiusDp": 20,
+    "focusScale": 1.06,
+    "cardColumns": 6
+  },
+  "backdrop": {
+    "style": "aurora",
+    "showHearts": false,
+    "ribbonIntensity": 0.95,
+    "watermarkAlpha": 0.08
+  }
+}

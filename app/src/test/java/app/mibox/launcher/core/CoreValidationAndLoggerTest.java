@@ -31,7 +31,7 @@ public class CoreValidationAndLoggerTest {
     }
 
     @Test
-    public void urlValidatorRejectsUnsafeSchemesSsrfAndTraversal() {
+    public void urlValidatorRejectsUnsafeSchemesSsrfAndTraversal() throws Exception {
         assertFalse(UrlValidator.validateApkUrl("").valid);
         assertFalse(UrlValidator.validateApkUrl("file:///etc/passwd").valid);
         assertFalse(UrlValidator.validateApkUrl("javascript:alert(1)").valid);
@@ -43,6 +43,10 @@ public class CoreValidationAndLoggerTest {
         assertFalse(UrlValidator.validateApkUrl("http://192.168.15.188/apks/../secret.apk").valid);
         assertFalse(UrlValidator.validateApkUrl("http://192.168.15.188/%2e%2e/secret.apk").valid);
         assertFalse(UrlValidator.validateApkUrl("http://192.168.15.188/a\nb.apk").valid);
+        assertFalse(UrlValidator.validateApkUrl("http://2130706433/app.apk").valid);
+        assertFalse(UrlValidator.validateApkUrl("http://[::ffff:127.0.0.1]/app.apk").valid);
+        assertTrue(UrlValidator.isBlockedResolvedAddress(java.net.InetAddress.getByName("127.0.0.1"), false));
+        assertFalse(UrlValidator.isBlockedResolvedAddress(java.net.InetAddress.getByName("127.0.0.1"), true));
 
         assertTrue(UrlValidator.validateApkUrl("http://127.0.0.1:9999/test.apk", true).valid);
     }

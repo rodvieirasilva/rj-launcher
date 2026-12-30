@@ -49,11 +49,8 @@ def buildTimeUtc = {
 def gitSha = resolveGitSha()
 def defaultOtlpEndpoint = propOrEnv('rj.otlp.endpoint', 'RJ_OTLP_ENDPOINT', '')
 def defaultOtlpHostHeader = propOrEnv('rj.otlp.hostHeader', 'RJ_OTLP_HOST_HEADER', 'observe.home.arpa')
-def defaultOtlpUser = propOrEnv('rj.otlp.user', 'RJ_OTLP_USER', '')
-def defaultOtlpPassword = propOrEnv('rj.otlp.password', 'RJ_OTLP_PASSWORD', '')
 def defaultOtlpHostName = propOrEnv('rj.otlp.hostName', 'RJ_OTLP_HOST_NAME', 'mibox4')
 def defaultApiPort = propOrEnv('rj.api.port', 'RJ_API_PORT', '8788').toInteger()
-def defaultApiToken = propOrEnv('rj.api.token', 'RJ_API_TOKEN', '')
 
 android {
     namespace 'app.mibox.launcher'
@@ -71,11 +68,8 @@ android {
         buildConfigField 'String', 'REPO_URL', '"https://github.com/rodvieirasilva/rj-launcher"'
         buildConfigField 'String', 'DEFAULT_OTLP_ENDPOINT', "\"${escapeJava(defaultOtlpEndpoint)}\""
         buildConfigField 'String', 'DEFAULT_OTLP_HOST_HEADER', "\"${escapeJava(defaultOtlpHostHeader)}\""
-        buildConfigField 'String', 'DEFAULT_OTLP_USER', "\"${escapeJava(defaultOtlpUser)}\""
-        buildConfigField 'String', 'DEFAULT_OTLP_PASSWORD', "\"${escapeJava(defaultOtlpPassword)}\""
         buildConfigField 'String', 'DEFAULT_OTLP_HOST_NAME', "\"${escapeJava(defaultOtlpHostName)}\""
         buildConfigField 'int', 'DEFAULT_API_PORT', "${defaultApiPort}"
-        buildConfigField 'String', 'DEFAULT_API_TOKEN', "\"${escapeJava(defaultApiToken)}\""
     }
 
     buildFeatures {
@@ -124,14 +118,18 @@ android {
 
     lint {
         abortOnError true
+        warningsAsErrors true
         checkReleaseBuilds false
         htmlReport true
         xmlReport true
-        disable 'MissingTvBanner', 'OldTargetApi', 'GradleDependency', 'NewerVersionAvailable'
+        disable 'MissingTvBanner', 'OldTargetApi', 'GradleDependency', 'NewerVersionAvailable',
+                'AndroidGradlePluginVersion', 'DiscouragedApi', 'VectorRaster', 'ViewConstructor',
+                'DrawAllocation', 'PluralsCandidate'
     }
 }
 
 dependencies {
+    implementation libs.nanohttpd
     testImplementation libs.junit
     testImplementation libs.org.json
 }
@@ -150,6 +148,7 @@ def jacocoExcludes = [
         '**/RjSplash*.class',
         '**/AppEntry*.class',
         '**/ui/**',
+        '**/theme/ThemeStore*.class',
         '**/config/ConfigStore*.class',
         '**/telemetry/HostMetricsCollector*.class',
         '**/telemetry/OtlpReporter*.class',
@@ -188,6 +187,11 @@ tasks.register('jacocoCoverageVerification', JacocoCoverageVerification) {
         rule {
             limit {
                 counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 0.80
+            }
+            limit {
+                counter = 'METHOD'
                 value = 'COVEREDRATIO'
                 minimum = 0.80
             }

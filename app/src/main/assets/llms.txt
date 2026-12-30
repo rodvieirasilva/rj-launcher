@@ -1,9 +1,9 @@
 # RJ Super Launcher LAN API & MCP Server
 
-> Embedded control plane for Xiaomi Mi Box 4 running RJ Super Launcher (default port 8788).
+> Embedded NanoHTTPD control plane for Xiaomi Mi Box 4 running RJ Super Launcher (default port 8788).
 
 ## Discovery
-- OpenAPI: GET /openapi.json
+- Auto-generated OpenAPI 3.1: GET /openapi.json
 - MCP (Streamable HTTP JSON-RPC 2.0): POST /mcp
 - Health: GET /healthz, GET /readyz, GET /version
 - Metrics: GET /metrics (Prometheus), GET /statlite/metrics (StatLite v1 JSON)
@@ -15,20 +15,35 @@ Optional Bearer token via `Authorization: Bearer <token>` when configured in lau
 - GET  /api/v1/device
 - GET  /api/v1/apps
 - POST /api/v1/apps/launch          {"packageName":"com.stremio.one"}
-- POST /api/v1/apps/install         {"url":"http://192.168.15.188/app.apk","sha256":"optional"}
+- POST /api/v1/apps/install         {"url":"https://example.com/app.apk","sha256":"optional"}
 - POST /api/v1/apps/uninstall       {"packageName":"com.example.app"}
 - GET  /api/v1/ui/state
 - PUT  /api/v1/ui/pins              {"pins":["com.stremio.one","org.smarttube.stable","app.tiviate"]}
 - POST /api/v1/ui/pins/add          {"packageName":"com.example.app","index":0}
 - DELETE /api/v1/ui/pins/{pkg}
 - PUT  /api/v1/ui/hidden            {"hidden":["com.example.bloat"]}
-- PUT  /api/v1/ui/config            {"theme":"navy","splashEnabled":true,"splashDurationMs":10000,"showClock":true,"watermarkText":"R♥J","otlpEnabled":true,"otlpEndpoint":"http://192.168.15.188/api/default/v1/metrics","otlpHostHeader":"observe.home.arpa","otlpIntervalSec":60}
+- PUT  /api/v1/ui/config            {"theme":"tokyo-night","themeOverrides":{"colors":{"accent":"#FF79C6"},"backdrop":{"style":"aurora","showHearts":false}},"splashEnabled":true,"showClock":true,"watermarkText":"R♥J"}
 - POST /api/v1/ui/toast             {"title":"Homelab","message":"Backup completed","durationMs":5000}
 - POST /api/v1/ui/home
+- GET  /api/v1/themes               List all built-in + device-folder themes, resolved tokens, and folder paths
+- GET  /api/v1/themes/schema        AI theme handbook: active theme + all editable colors/layout/backdrop options & examples
+- GET  /api/v1/themes/current       Get current active theme, live overrides, and resolved tokens
+- PATCH /api/v1/themes/current      Live-edit current theme (deep-merges colors/layout/backdrop + hot-reload; supports saveAs)
+- GET  /api/v1/themes/{id}          Get full Design System tokens for a theme
+- PUT  /api/v1/themes/{id}          Create/update custom JSON theme in device themes/ folder (optional activate:true for hot-reload)
+- DELETE /api/v1/themes/{id}        Delete a custom folder theme
+- POST /api/v1/themes/reload        Rescan device themes/ folder and hot-reload TV UI immediately
+- GET  /api/v1/apps/updates         List configured GitHub-tracked apps & update status
+- PUT  /api/v1/apps/updates/config  Configure managed GitHub apps ({packageName, repo, assetPattern, checksumAsset, autoCheck, autoInstall})
+- POST /api/v1/apps/updates/check   Check GitHub Releases for configured apps
+- POST /api/v1/apps/updates/install Download verified GitHub Release APK & install for a managed app
 - POST /api/v1/telemetry/push
+- GET  /api/v1/update/status
+- POST /api/v1/update/check
+- POST /api/v1/update/install       {"force":false}
 
-## MCP Tools
-list_apps, launch_app, install_apk, uninstall_app, set_pins, hide_apps, get_ui_state, update_ui_config, show_tv_notification, get_device_status, return_home, push_telemetry_now
+## MCP Tools (25)
+list_apps, launch_app, install_apk, uninstall_app, set_pins, hide_apps, get_ui_state, update_ui_config, show_tv_notification, get_device_status, return_home, push_telemetry_now, check_for_update, install_update, list_managed_app_updates, configure_managed_app_updates, check_managed_app_updates, install_managed_app_update, list_themes, get_theme_schema, edit_current_theme, set_theme, upsert_custom_theme, delete_custom_theme, reload_themes
 
-## MCP Resources
-mibox://device/status, mibox://apps/installed, mibox://ui/state
+## MCP Resources (7)
+mibox://device/status, mibox://apps/installed, mibox://ui/state, mibox://update/status, mibox://themes, mibox://themes/schema, mibox://apps/updates

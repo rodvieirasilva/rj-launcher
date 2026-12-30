@@ -14,6 +14,9 @@ import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -40,10 +43,17 @@ import app.mibox.launcher.domain.DeviceSnapshot;
 import app.mibox.launcher.domain.LauncherController;
 import app.mibox.launcher.domain.LauncherState;
 import app.mibox.launcher.domain.TelemetryStatus;
+import app.mibox.launcher.domain.UpdateStatus;
 import app.mibox.launcher.installer.ApkInstaller;
 import app.mibox.launcher.installer.InstallResultReceiver;
 import app.mibox.launcher.telemetry.HostMetricsCollector;
 import app.mibox.launcher.telemetry.OtlpReporter;
+import app.mibox.launcher.theme.ThemeRegistry;
+import app.mibox.launcher.theme.ThemeStore;
+import app.mibox.launcher.theme.ThemeTokens;
+import app.mibox.launcher.updater.AutoUpdateManager;
+import app.mibox.launcher.updater.ManagedAppsUpdater;
+import app.mibox.launcher.updater.UpdateChecker;
 
 /**
  * Persistent lightweight Android Service hosting the embedded LAN REST/MCP HTTP server
@@ -66,9 +76,12 @@ public final class SuperLauncherService extends Service implements LauncherContr
     private static volatile WeakReference<UiBridge> uiBridgeRef = new WeakReference<>(null);
 
     private ConfigStore configStore;
+    private ThemeRegistry themeRegistry;
     private LauncherState launcherState;
     private HostMetricsCollector metricsCollector;
     private OtlpReporter otlpReporter;
+    private AutoUpdateManager updateManager;
+    private ManagedAppsUpdater managedAppsUpdater;
     private EmbeddedHttpServer httpServer;
     private ApkInstaller apkInstaller;
     private BuildMetadata buildMetadata;
@@ -134,6 +147,36 @@ public final class SuperLauncherService extends Service implements LauncherContr
         t.start();
     }
 
+    public static UpdateStatus getLiveUpdateStatus() {
+        SuperLauncherService svc = activeInstance;
+        if (svc != null && svc.updateManager != null) {
+            return svc.updateManager.getStatus();
+        }
+        return UpdateStatus.idle(true, false, LauncherConfig.DEFAULT_UPDATE_REPO, BuildConfig.VERSION_NAME);
+    }
+
+    public static void triggerUpdateCheckAsync(final Runnable onDone) {
+        final SuperLauncherService svc = activeInstance;
+        if (svc == null || svc.updateManager == null) return;
+        Thread t = new Thread(() -> {
+            svc.updateManager.checkNow();
+            if (onDone != null) onDone.run();
+        }, "rj-update-check");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    public static void triggerUpdateInstallAsync(final boolean force, final Runnable onDone) {
+        final SuperLauncherService svc = activeInstance;
+        if (svc == null || svc.updateManager == null) return;
+        Thread t = new Thread(() -> {
+            svc.updateManager.installLatest(force);
+            if (onDone != null) onDone.run();
+        }, "rj-update-install");
+        t.setDaemon(true);
+        t.start();
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -150,6 +193,7 @@ public final class SuperLauncherService extends Service implements LauncherContr
                 BuildConfig.REPO_URL);
         configStore = ConfigStore.getInstance(this);
         configStore.addListener(configListener);
+        themeRegistry = ThemeStore.getInstance(this);
 
         LauncherConfig initial = configStore.get();
         launcherState = new LauncherState(initial, configStore::save);
@@ -159,9 +203,58 @@ public final class SuperLauncherService extends Service implements LauncherContr
 
         otlpReporter = new OtlpReporter(
                 initial,
-                cfg -> metricsCollector.collect(cfg.hostName, isForeground(), listApps().size()),
+                cfg -> metricsCollector.collect("otlp", cfg.hostName, isForeground(), countLaunchableApps()),
                 buildMetadata.versionName);
         otlpReporter.start();
+
+        UpdateChecker checker = new UpdateChecker(buildMetadata.versionName);
+        updateManager = new AutoUpdateManager(
+                initial,
+                buildMetadata.versionName,
+                checker::check,
+                (url, sha256, onDone) -> apkInstaller.installSelfUpdateAsync(url, sha256, onDone),
+                new AutoUpdateManager.Listener() {
+                    @Override
+                    public void onUpdateAvailable(UpdateStatus found) {
+                        UiBridge bridge = uiBridgeRef.get();
+                        if (bridge != null) {
+                            bridge.onShowTvNotification(
+                                    getString(R.string.update_available_title),
+                                    getString(R.string.update_available_message, found.tagName),
+                                    7000);
+                        }
+                    }
+
+                    @Override
+                    public boolean isForeground() {
+                        return SuperLauncherService.this.isForeground();
+                    }
+                });
+        updateManager.start();
+
+        managedAppsUpdater = new ManagedAppsUpdater(
+                initial,
+                this::resolveInstalledVersion,
+                checker::check,
+                (url, sha256, onDone) -> apkInstaller.installSelfUpdateAsync(url, sha256, onDone),
+                new ManagedAppsUpdater.Listener() {
+                    @Override
+                    public void onAppUpdateAvailable(String packageName, UpdateStatus found) {
+                        UiBridge bridge = uiBridgeRef.get();
+                        if (bridge != null) {
+                            bridge.onShowTvNotification(
+                                    getString(R.string.app_update_available_title),
+                                    getString(R.string.app_update_available_message, packageName, found.tagName),
+                                    6000);
+                        }
+                    }
+
+                    @Override
+                    public boolean isForeground() {
+                        return SuperLauncherService.this.isForeground();
+                    }
+                });
+        managedAppsUpdater.start();
 
         startHttpServer(initial);
         promoteForeground(initial.apiPort);
@@ -182,6 +275,12 @@ public final class SuperLauncherService extends Service implements LauncherContr
         if (otlpReporter != null) {
             otlpReporter.stop();
         }
+        if (updateManager != null) {
+            updateManager.stop();
+        }
+        if (managedAppsUpdater != null) {
+            managedAppsUpdater.stop();
+        }
         if (apkInstaller != null) {
             apkInstaller.shutdown();
         }
@@ -196,18 +295,37 @@ public final class SuperLauncherService extends Service implements LauncherContr
         return null;
     }
 
-    private void onExternalConfigChanged(LauncherConfig updated) {
+    private void onExternalConfigChanged(final LauncherConfig updated) {
+        if (launcherState != null) {
+            launcherState.syncFromExternal(updated);
+        }
         if (otlpReporter != null) {
             otlpReporter.updateConfig(updated);
         }
-        if (httpServer == null || httpServer.getBoundPort() != updated.apiPort || !updated.apiEnabled) {
-            if (httpServer != null) {
-                httpServer.stop();
-                httpServer = null;
-            }
-            if (updated.apiEnabled) {
-                startHttpServer(updated);
-            }
+        if (updateManager != null) {
+            updateManager.updateConfig(updated);
+        }
+        if (managedAppsUpdater != null) {
+            managedAppsUpdater.updateConfig(updated);
+        }
+        boolean needsServerRestart =
+                (updated.apiEnabled && (httpServer == null || httpServer.getBoundPort() != updated.apiPort))
+                        || (!updated.apiEnabled && httpServer != null);
+        if (needsServerRestart) {
+            // Reconfigure HTTP server off the worker thread to avoid self-deadlock during PUT /api/v1/ui/config.
+            Thread t = new Thread(() -> reconfigureHttpServer(updated), "rj-http-reconfig");
+            t.setDaemon(true);
+            t.start();
+        }
+    }
+
+    private synchronized void reconfigureHttpServer(LauncherConfig updated) {
+        if (httpServer != null) {
+            httpServer.stop();
+            httpServer = null;
+        }
+        if (updated.apiEnabled) {
+            startHttpServer(updated);
         }
     }
 
@@ -362,7 +480,7 @@ public final class SuperLauncherService extends Service implements LauncherContr
     @Override
     public DeviceSnapshot getDeviceSnapshot() {
         LauncherConfig cfg = configStore.get();
-        return metricsCollector.collect(cfg.hostName, isForeground(), listApps().size());
+        return metricsCollector.collect("api", cfg.hostName, isForeground(), countLaunchableApps());
     }
 
     @Override
@@ -374,6 +492,90 @@ public final class SuperLauncherService extends Service implements LauncherContr
     @Override
     public TelemetryStatus pushTelemetryNow() {
         return otlpReporter != null ? otlpReporter.pushNow() : getTelemetryStatus();
+    }
+
+    @Override
+    public UpdateStatus getUpdateStatus() {
+        return updateManager != null ? updateManager.getStatus()
+                : UpdateStatus.idle(false, false, configStore.get().autoUpdateRepo, buildMetadata.versionName);
+    }
+
+    @Override
+    public UpdateStatus checkForUpdate() {
+        return updateManager != null ? updateManager.checkNow() : getUpdateStatus();
+    }
+
+    @Override
+    public ActionResult installUpdate(boolean force) {
+        if (updateManager == null) {
+            return ActionResult.error(503, "Auto-updater is not initialized");
+        }
+        return updateManager.installLatest(force);
+    }
+
+    @Override
+    public JSONObject getManagedAppUpdates() throws JSONException {
+        return managedAppsUpdater != null ? managedAppsUpdater.getSnapshotJson() : new JSONObject();
+    }
+
+    @Override
+    public JSONObject checkManagedAppUpdates(String packageName) throws JSONException {
+        return managedAppsUpdater != null ? managedAppsUpdater.checkNow(packageName) : new JSONObject();
+    }
+
+    @Override
+    public ActionResult installManagedAppUpdate(String packageName, boolean force) {
+        if (managedAppsUpdater == null) {
+            return ActionResult.error(503, "Managed apps updater is not initialized");
+        }
+        return managedAppsUpdater.installUpdate(packageName, force);
+    }
+
+    private String resolveInstalledVersion(String packageName) {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(packageName, 0);
+            return pi.versionName != null ? pi.versionName : "";
+        } catch (PackageManager.NameNotFoundException e) {
+            return "";
+        }
+    }
+
+    @Override
+    public JSONObject getThemesCatalog() throws JSONException {
+        LauncherConfig cfg = configStore.get();
+        return themeRegistry.toCatalogJson(cfg.theme, cfg.parsedThemeOverrides());
+    }
+
+    @Override
+    public JSONObject getCurrentTheme() throws JSONException {
+        LauncherConfig cfg = configStore.get();
+        return themeRegistry.toCurrentThemeJson(cfg.theme, cfg.parsedThemeOverrides());
+    }
+
+    @Override
+    public JSONObject getThemeSchema() throws JSONException {
+        LauncherConfig cfg = configStore.get();
+        return themeRegistry.toAiThemeSchemaJson(cfg.theme, cfg.parsedThemeOverrides());
+    }
+
+    @Override
+    public ThemeTokens getTheme(String id) {
+        return themeRegistry.getTheme(id);
+    }
+
+    @Override
+    public ThemeTokens saveCustomTheme(String id, JSONObject definition, boolean activate) throws IOException {
+        return themeRegistry.saveCustomTheme(id, definition);
+    }
+
+    @Override
+    public boolean deleteCustomTheme(String id) throws IOException {
+        return themeRegistry.deleteCustomTheme(id);
+    }
+
+    @Override
+    public int reloadThemes() {
+        return themeRegistry.reloadFromDisk();
     }
 
     @Override
@@ -400,6 +602,14 @@ public final class SuperLauncherService extends Service implements LauncherContr
     private boolean isForeground() {
         UiBridge bridge = uiBridgeRef.get();
         return bridge != null && bridge.isLauncherForeground();
+    }
+
+    private int countLaunchableApps() {
+        PackageManager pm = getPackageManager();
+        LinkedHashMap<String, ResolveInfo> map = new LinkedHashMap<>();
+        collectCategory(pm, Intent.CATEGORY_LEANBACK_LAUNCHER, map);
+        collectCategory(pm, Intent.CATEGORY_LAUNCHER, map);
+        return map.size();
     }
 
     private void collectCategory(PackageManager pm, String category, LinkedHashMap<String, ResolveInfo> out) {

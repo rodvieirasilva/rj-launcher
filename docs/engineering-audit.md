@@ -27,9 +27,11 @@ Legend: **DONE** = implemented & verified | **ACCEPTED** = intentional deviation
 - **DONE** R8 strips `Log.v` / `Log.d` in release builds (`proguard-rules.pro`).
 
 ### Testing, Build & Release
-- **DONE** Pure-JVM JUnit 4 unit + live-socket E2E tests with JaCoCo >= 80% line coverage enforced in `mise run test` and CI.
-- **DONE** Version catalog (`gradle/libs.versions.toml`), R8 minification & resource shrinking, build-time `VERSION_NAME`, `GIT_SHA`, `BUILD_TIME_UTC` shown in `GET /version` and the TV Super Launcher Settings overlay.
-- **DONE** `README.md`, `AGENTS.md`, `RELEASE.md`, `SKILL.md`, `mise.toml`, and CI with Gitleaks + Android Lint + SHA-256 checksums.
+- **DONE** Pure-JVM JUnit 4 unit + live-socket NanoHTTPD E2E tests (REST, MCP, Theme Engine folder hot-reload, auto-generated OpenAPI 3.1 contract, two-server GitHub Releases auto-updater) with JaCoCo >= 80% line & method coverage enforced in `mise run test` and CI; Android Lint configured with `warningsAsErrors = true`; debug `StrictMode` enabled in `MainActivity`.
+- **DONE** Extensible Design System & Theme Engine (`theme/ThemeTokens`, `BuiltInThemes`, `ThemeRegistry`) with 8 curated themes, custom JSON folder loading (`/sdcard/Android/data/app.mibox.launcher/files/themes/`), `extends` inheritance, and live TV hot-reload via REST/MCP/D-pad UI.
+- **DONE** Zero secrets baked into `BuildConfig` (`DEFAULT_OTLP_PASSWORD` and `DEFAULT_API_TOKEN` removed; provisioned only at runtime).
+- **DONE** In-app GitHub Releases auto-updater (`updater/SemVer`, `GitHubReleaseParser`, `UpdateChecker`, `AutoUpdateManager`) verifying HTTPS + `.sha256` checksums, foreground-only TV notifications, D-pad UI install button, and LAN REST/MCP control.
+- **DONE** `README.md`, `AGENTS.md`, `RELEASE.md`, `SKILL.md`, `mise.toml`, and hardened CI (`secrets` + `verify-and-build` gating a least-privilege tag-only `release` job with tag-vs-`versionName` check, R8 `mapping.txt` artifact, and SHA-256 verification).
 - **ACCEPTED** Play Store listing/AAB/managed-emulator CI/screenshot farm are omitted because this is a personal sideloaded Mi Box 4 launcher signed with `app/debug.keystore` for `adb install -r` continuity.
 
 ---
@@ -37,10 +39,11 @@ Legend: **DONE** = implemented & verified | **ACCEPTED** = intentional deviation
 ## 2. Backend Checklist (Embedded LAN API & MCP Server)
 
 ### Architecture & API Contracts
-- **DONE** Transport (`EmbeddedHttpServer`, `HttpRequest`, `HttpResponse`), routing (`ApiRouter`, `McpHandler`), domain (`LauncherState`, `LauncherController`), and telemetry (`OtlpPayloadBuilder`, `PrometheusFormatter`) cleanly separated.
-- **DONE** Explicit `/api/v1/*` versioning, strict input validation (`UrlValidator`), RFC 9457 Problem Details (`application/problem+json`), bounded header/body caps (`16 KB` / `256 KB`), `X-Request-Id` propagation.
-- **DONE** OpenAPI 3.1 spec served at `GET /openapi.json`, LLM summary at `GET /llms.txt`, runnable request collection in `docs/api.http`, and portable `SKILL.md`.
-- **DONE** Dual-mode Streamable HTTP MCP Server (`POST /mcp`, JSON-RPC 2.0) with 12 annotated tools (`readOnlyHint`, `destructiveHint`, `idempotentHint`), 3 `mibox://` resources, constant-time Bearer auth (`AuthGuard`), and Origin/DNS-rebinding protection.
+- **DONE** Transport (`EmbeddedHttpServer` on `NanoHTTPD`, `HttpRequest`, `HttpResponse`), routing (`ApiRouter`, `OpenApiGenerator`, `McpHandler`), domain (`LauncherState`, `LauncherController`), themes (`ThemeRegistry`), and telemetry (`OtlpPayloadBuilder`, `PrometheusFormatter`) cleanly separated.
+- **DONE** Explicit `/api/v1/*` versioning, strict input validation (`UrlValidator`), RFC 9457 Problem Details (`application/problem+json`), bounded 256 KB body cap, `X-Request-Id` sanitization & propagation.
+- **DONE** Auto-generated OpenAPI 3.1 spec served at `GET /openapi.json` directly from registered routes (contract-tested), LLM summary at `GET /llms.txt`, runnable request collection in `docs/api.http`, and portable `SKILL.md`.
+- **DONE** Dual-mode Streamable HTTP MCP Server (`POST /mcp`, JSON-RPC 2.0) with 19 annotated tools (`readOnlyHint`, `destructiveHint`, `idempotentHint`), 5 `mibox://` resources, constant-time Bearer auth (`AuthGuard`), and Origin/CORS CSRF protection across both `/mcp` and `/api/v1/*`.
+- **DONE** `LauncherState` syncs external TV UI edits cleanly, clears stored OTLP Basic credentials if `otlpEndpoint` changes without explicit credential re-entry, and isolates CPU delta windows per metrics consumer (`otlp` vs `api`).
 
 ### Observability, Reliability & Security
 - **DONE** `/healthz`, `/readyz`, `/version`, Prometheus `/metrics`, and StatLite v1 `/statlite/metrics` (metrics scrapes excluded from self request counters).
@@ -51,6 +54,6 @@ Legend: **DONE** = implemented & verified | **ACCEPTED** = intentional deviation
 ---
 
 ## 3. Bash & Build Hygiene Checklists
-- **DONE** `scripts/deploy-adb.sh` and `scripts/smoke-api.sh` use `#!/usr/bin/env bash`, `set -euo pipefail`, `IFS=$'\n\t'`, `ERR`/`EXIT` traps, `--help`, `--dry-run`, MDC stderr logging, `mktemp` with `chmod 600` (secrets never passed as CLI args), `shellcheck -S warning`, and `shfmt -i 2 -ci`.
+- **DONE** `scripts/deploy-adb.sh` and `scripts/smoke-api.sh` use `#!/usr/bin/env bash`, `set -euo pipefail`, `IFS=$'\n\t'`, `ERR`/`EXIT`/`INT`/`TERM` traps, `--help`, `--dry-run`, MDC stderr logging, `mktemp` with `chmod 600` (secrets never passed as CLI args), `shellcheck -S warning`, `shfmt -i 2 -ci`, and automated `bats` tests (`scripts/test/scripts.bats`).
 - **DONE** `.gitignore` excludes `build/`, `app/build/`, `.gradle/`, `.build/`, `local.properties`, `.env`, `*.apk`, `*.sha256` while preserving `app/debug.keystore`.
 - **DONE** `mise.toml` pins exact versions of Java 17, Gradle 8.9, `gitleaks`, `shellcheck`, `shfmt`, and `actionlint`.

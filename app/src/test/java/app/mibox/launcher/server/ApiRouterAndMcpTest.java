@@ -1,10 +1,15 @@
 package app.mibox.launcher.server;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -19,6 +24,10 @@ import app.mibox.launcher.domain.DeviceSnapshot;
 import app.mibox.launcher.domain.LauncherController;
 import app.mibox.launcher.domain.LauncherState;
 import app.mibox.launcher.domain.TelemetryStatus;
+import app.mibox.launcher.domain.UpdateStatus;
+import app.mibox.launcher.theme.ThemeRegistry;
+import app.mibox.launcher.theme.ThemeTokens;
+import app.mibox.launcher.updater.ManagedAppsUpdater;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -26,18 +35,25 @@ import static org.junit.Assert.assertTrue;
 
 public class ApiRouterAndMcpTest {
 
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
+
     private LauncherState state;
+    private ThemeRegistry themes;
+    private ManagedAppsUpdater managedUpdater;
     private FakeController controller;
     private ApiRouter router;
     private ServerMetrics metrics;
 
-    private static final class FakeController implements LauncherController {
+    private final class FakeController implements LauncherController {
         String lastLaunched = "";
         String lastInstalledUrl = "";
         String lastUninstalled = "";
         String lastToast = "";
         boolean returnedHome = false;
         int pushCount = 0;
+        int updateChecks = 0;
+        boolean updateInstallForced = false;
 
         @Override
         public List<AppSummary> listApps() {
@@ -99,6 +115,77 @@ public class ApiRouterAndMcpTest {
         }
 
         @Override
+        public UpdateStatus getUpdateStatus() {
+            return new UpdateStatus(true, false, "rodvieirasilva/rj-launcher", "2.0.0", "2.1.0", "v2.1.0",
+                    true, "https://github.com/rodvieirasilva/rj-launcher/releases/download/v2.1.0/rj-super-launcher.apk",
+                    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", 1500000L,
+                    "https://github.com/rodvieirasilva/rj-launcher/releases/tag/v2.1.0",
+                    "Release notes", 1767090000000L, false, "");
+        }
+
+        @Override
+        public UpdateStatus checkForUpdate() {
+            updateChecks++;
+            return getUpdateStatus();
+        }
+
+        @Override
+        public ActionResult installUpdate(boolean force) {
+            updateInstallForced = force;
+            return ActionResult.accepted("Downloading verified self-update v2.1.0", "Confirm on TV");
+        }
+
+        @Override
+        public JSONObject getManagedAppUpdates() throws JSONException {
+            return managedUpdater.getSnapshotJson();
+        }
+
+        @Override
+        public JSONObject checkManagedAppUpdates(String packageName) throws JSONException {
+            return managedUpdater.checkNow(packageName);
+        }
+
+        @Override
+        public ActionResult installManagedAppUpdate(String packageName, boolean force) {
+            return managedUpdater.installUpdate(packageName, force);
+        }
+
+        @Override
+        public JSONObject getThemesCatalog() throws JSONException {
+            return themes.toCatalogJson(state.getConfig().theme, state.getConfig().parsedThemeOverrides());
+        }
+
+        @Override
+        public JSONObject getCurrentTheme() throws JSONException {
+            return themes.toCurrentThemeJson(state.getConfig().theme, state.getConfig().parsedThemeOverrides());
+        }
+
+        @Override
+        public JSONObject getThemeSchema() throws JSONException {
+            return themes.toAiThemeSchemaJson(state.getConfig().theme, state.getConfig().parsedThemeOverrides());
+        }
+
+        @Override
+        public ThemeTokens getTheme(String id) {
+            return themes.getTheme(id);
+        }
+
+        @Override
+        public ThemeTokens saveCustomTheme(String id, JSONObject def, boolean activate) throws IOException {
+            return themes.saveCustomTheme(id, def);
+        }
+
+        @Override
+        public boolean deleteCustomTheme(String id) throws IOException {
+            return themes.deleteCustomTheme(id);
+        }
+
+        @Override
+        public int reloadThemes() {
+            return themes.reloadFromDisk();
+        }
+
+        @Override
         public String getActiveScreen() {
             return "home";
         }
@@ -112,9 +199,23 @@ public class ApiRouterAndMcpTest {
     }
 
     @Before
-    public void setUp() {
+    public void setUp() throws Exception {
         LauncherConfig cfg = LauncherConfig.builder().apiToken("secret-lan-token").build();
-        state = new LauncherState(cfg, null);
+        state = new LauncherState(cfg, updated -> {
+            if (managedUpdater != null) managedUpdater.updateConfig(updated);
+        });
+        themes = new ThemeRegistry(Collections.singletonList(tmp.newFolder("themes")));
+        managedUpdater = new ManagedAppsUpdater(
+                cfg,
+                pkg -> "1.0.0",
+                (repo, cur, en, auto, pat, sum) -> new UpdateStatus(
+                        en, auto, repo, cur, "1.2.0", "v1.2.0", true,
+                        "https://github.com/" + repo + "/releases/download/v1.2.0/app.apk",
+                        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                        1000000L, "https://github.com/" + repo + "/releases/tag/v1.2.0",
+                        "", 1767090000000L, false, ""),
+                (url, sha, onDone) -> onDone.run(),
+                null);
         controller = new FakeController();
         metrics = new ServerMetrics();
         BuildMetadata build = new BuildMetadata(
@@ -139,7 +240,15 @@ public class ApiRouterAndMcpTest {
         assertEquals(200, router.route(req("GET", "/statlite/metrics", null, false)).status);
         assertEquals(3, metrics.requestsTotal()); // metrics scrapes excluded from counter
 
-        assertEquals(200, router.route(req("GET", "/openapi.json", null, false)).status);
+        HttpResponse openApiResp = router.route(req("GET", "/openapi.json", null, false));
+        assertEquals(200, openApiResp.status);
+        JSONObject spec = new JSONObject(openApiResp.bodyText());
+        assertEquals("3.1.0", spec.getString("openapi"));
+        assertTrue(spec.getJSONObject("components").getJSONObject("securitySchemes").has("bearerAuth"));
+        for (OpenApiGenerator.EndpointSpec ep : router.getEndpointSpecs()) {
+            assertTrue("Missing path in auto-generated OpenAPI: " + ep.pathTemplate,
+                    spec.getJSONObject("paths").has(ep.pathTemplate));
+        }
         assertEquals(200, router.route(req("GET", "/llms.txt", null, false)).status);
     }
 
@@ -201,9 +310,101 @@ public class ApiRouterAndMcpTest {
         assertEquals(200, push.status);
         assertEquals(1, new JSONObject(push.bodyText()).getLong("totalPushes"));
 
+        HttpResponse updStatus = router.route(req("GET", "/api/v1/update/status", null, true));
+        assertEquals(200, updStatus.status);
+        assertTrue(new JSONObject(updStatus.bodyText()).getBoolean("updateAvailable"));
+
+        HttpResponse updCheck = router.route(req("POST", "/api/v1/update/check", "{}", true));
+        assertEquals(200, updCheck.status);
+        assertEquals(1, controller.updateChecks);
+
+        HttpResponse updInstall = router.route(req("POST", "/api/v1/update/install", "{\"force\":true}", true));
+        assertEquals(202, updInstall.status);
+        assertTrue(controller.updateInstallForced);
+
+        // Theme Engine REST CRUD + folder hot reload
+        HttpResponse themesList = router.route(req("GET", "/api/v1/themes", null, true));
+        assertEquals(200, themesList.status);
+        assertEquals(8, new JSONObject(themesList.bodyText()).getInt("count"));
+
+        HttpResponse schemaResp = router.route(req("GET", "/api/v1/themes/schema", null, true));
+        assertEquals(200, schemaResp.status);
+        assertTrue(new JSONObject(schemaResp.bodyText()).getJSONObject("options").has("colors"));
+
+        HttpResponse editLive = router.route(req("PATCH", "/api/v1/themes/current",
+                "{\"colors\":{\"accent\":\"#FF5588\"},\"backdrop\":{\"showHearts\":false}}", true));
+        assertEquals(200, editLive.status);
+        assertEquals("#FF5588", new JSONObject(editLive.bodyText())
+                .getJSONObject("resolved").getJSONObject("colors").getString("accent"));
+
+        HttpResponse editSaveAs = router.route(req("POST", "/api/v1/themes/current/edit",
+                "{\"saveAs\":\"ai-warm\",\"name\":\"AI Warm\",\"layout\":{\"cardRadiusDp\":20}}", true));
+        assertEquals(200, editSaveAs.status);
+        assertEquals("ai-warm", state.getConfig().theme);
+        assertEquals(200, router.route(req("GET", "/api/v1/themes/current", null, true)).status);
+
+        // Managed GitHub App Updates REST CRUD + check + install
+        HttpResponse cfgApps = router.route(req("PUT", "/api/v1/apps/updates/config",
+                "{\"managedApps\":[{\"packageName\":\"app.rjfiles\",\"repo\":\"rodvieirasilva/rj-files\",\"assetPattern\":\"rj-files.apk\"}]}",
+                true));
+        assertEquals(200, cfgApps.status);
+        assertEquals(1, new JSONObject(cfgApps.bodyText()).getInt("count"));
+        HttpResponse chkApps = router.route(req("POST", "/api/v1/apps/updates/check", "{}", true));
+        assertEquals(200, chkApps.status);
+        assertEquals(1, new JSONObject(chkApps.bodyText()).getInt("updatesAvailable"));
+        HttpResponse instApp = router.route(req("POST", "/api/v1/apps/updates/install",
+                "{\"packageName\":\"app.rjfiles\"}", true));
+        assertEquals(202, instApp.status);
+        assertEquals(200, router.route(req("GET", "/api/v1/apps/updates", null, true)).status);
+
+        HttpResponse savedTheme = router.route(req("PUT", "/api/v1/themes/neon-blue",
+                "{\"name\":\"Neon Blue\",\"extends\":\"tokyo-night\",\"colors\":{\"accent\":\"#00E5FF\"},\"activate\":true}",
+                true));
+        assertEquals(200, savedTheme.status);
+        assertEquals("neon-blue", state.getConfig().theme);
+        assertEquals(200, router.route(req("GET", "/api/v1/themes/neon-blue", null, true)).status);
+        assertEquals(200, router.route(req("POST", "/api/v1/themes/reload", "{}", true)).status);
+        assertEquals(200, router.route(req("DELETE", "/api/v1/themes/neon-blue", null, true)).status);
+        assertEquals("navy", state.getConfig().theme);
+
+        // Cross-origin & CORS simple-request CSRF guards on REST API
+        Map<String, String> evilRestHeaders = new HashMap<>();
+        evilRestHeaders.put("Authorization", "Bearer secret-lan-token");
+        evilRestHeaders.put("Origin", "https://evil.example");
+        assertEquals(403, router.route(new HttpRequest("POST", "/api/v1/apps/launch", evilRestHeaders,
+                "{\"packageName\":\"com.stremio.one\"}")).status);
+
+        Map<String, String> textPlainHeaders = new HashMap<>();
+        textPlainHeaders.put("Authorization", "Bearer secret-lan-token");
+        textPlainHeaders.put("Content-Type", "text/plain");
+        assertEquals(415, router.route(new HttpRequest("POST", "/api/v1/apps/launch", textPlainHeaders,
+                "{\"packageName\":\"com.stremio.one\"}")).status);
+
         HttpResponse notFound = router.route(req("GET", "/api/v1/does-not-exist", null, true));
         assertEquals(404, notFound.status);
         assertEquals("not_found", new JSONObject(notFound.bodyText()).getString("code"));
+    }
+
+    @Test
+    public void accessLogIncludesMdcBeforeClearing() {
+        final java.util.List<String> logs = new java.util.ArrayList<>();
+        AppLogger.setLevel(AppLogger.Level.DEBUG);
+        AppLogger.setSink((level, tag, line, error) -> logs.add(line));
+        try {
+            Map<String, String> headers = new HashMap<>();
+            headers.put("X-Request-Id", "trace-99");
+            HttpResponse resp = router.route(new HttpRequest("GET", "/healthz", headers, ""));
+            assertEquals(200, resp.status);
+            assertEquals("trace-99", resp.headers.get("X-Request-Id"));
+            assertTrue(AppLogger.snapshotMdc().isEmpty());
+            assertFalse(logs.isEmpty());
+            String access = logs.get(logs.size() - 1);
+            assertTrue(access.contains("request_id=trace-99"));
+            assertTrue(access.contains("route=/healthz"));
+        } finally {
+            AppLogger.setSink(null);
+            AppLogger.setLevel(AppLogger.Level.INFO);
+        }
     }
 
     @Test
@@ -221,10 +422,10 @@ public class ApiRouterAndMcpTest {
         JSONObject ping = mcpCall("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}");
         assertTrue(ping.has("result"));
 
-        // Tools list (12 tools)
+        // Tools list (25 tools)
         JSONObject toolsList = mcpCall("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}");
         JSONArray tools = toolsList.getJSONObject("result").getJSONArray("tools");
-        assertEquals(12, tools.length());
+        assertEquals(25, tools.length());
 
         // Exercise key tools
         assertFalse(callTool(4, "list_apps", new JSONObject()).getBoolean("isError"));
@@ -240,11 +441,39 @@ public class ApiRouterAndMcpTest {
         assertFalse(callTool(14, "get_device_status", new JSONObject()).getBoolean("isError"));
         assertFalse(callTool(15, "return_home", new JSONObject()).getBoolean("isError"));
         assertFalse(callTool(16, "push_telemetry_now", new JSONObject()).getBoolean("isError"));
+        assertFalse(callTool(20, "check_for_update", new JSONObject()).getBoolean("isError"));
+        assertFalse(callTool(21, "install_update", new JSONObject().put("force", false)).getBoolean("isError"));
+        assertFalse(callTool(22, "list_themes", new JSONObject()).getBoolean("isError"));
+        assertFalse(callTool(23, "set_theme", new JSONObject()
+                .put("theme", "catppuccin")
+                .put("themeOverrides", new JSONObject().put("backdrop", new JSONObject().put("showHearts", false))))
+                .getBoolean("isError"));
+        assertFalse(callTool(24, "upsert_custom_theme", new JSONObject()
+                .put("id", "mcp-cyber")
+                .put("name", "MCP Cyber")
+                .put("extends", "oled")
+                .put("colors", new JSONObject().put("accent", "#FF00AA"))
+                .put("activate", true)).getBoolean("isError"));
+        assertFalse(callTool(25, "reload_themes", new JSONObject()).getBoolean("isError"));
+        assertFalse(callTool(26, "delete_custom_theme", new JSONObject().put("id", "mcp-cyber")).getBoolean("isError"));
+        assertFalse(callTool(27, "get_theme_schema", new JSONObject()).getBoolean("isError"));
+        assertFalse(callTool(28, "edit_current_theme", new JSONObject()
+                .put("colors", new JSONObject().put("ring", "#FFD166"))).getBoolean("isError"));
+        assertFalse(callTool(29, "configure_managed_app_updates", new JSONObject().put("managedApps",
+                new JSONArray().put(new JSONObject()
+                        .put("packageName", "app.rjfiles")
+                        .put("repo", "rodvieirasilva/rj-files")))).getBoolean("isError"));
+        assertFalse(callTool(30, "list_managed_app_updates", new JSONObject()).getBoolean("isError"));
+        assertFalse(callTool(31, "check_managed_app_updates", new JSONObject()).getBoolean("isError"));
+        assertFalse(callTool(32, "install_managed_app_update",
+                new JSONObject().put("packageName", "app.rjfiles")).getBoolean("isError"));
 
         // Resources list & read
         JSONObject resList = mcpCall("{\"jsonrpc\":\"2.0\",\"id\":17,\"method\":\"resources/list\"}");
-        assertEquals(3, resList.getJSONObject("result").getJSONArray("resources").length());
-        for (String uri : new String[]{"mibox://device/status", "mibox://apps/installed", "mibox://ui/state"}) {
+        assertEquals(7, resList.getJSONObject("result").getJSONArray("resources").length());
+        for (String uri : new String[]{
+                "mibox://device/status", "mibox://apps/installed", "mibox://ui/state",
+                "mibox://update/status", "mibox://themes", "mibox://themes/schema", "mibox://apps/updates"}) {
             JSONObject read = mcpCall(new JSONObject()
                     .put("jsonrpc", "2.0").put("id", 18).put("method", "resources/read")
                     .put("params", new JSONObject().put("uri", uri)).toString());

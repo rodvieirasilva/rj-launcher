@@ -1,5 +1,6 @@
 package app.mibox.launcher.core;
 
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
@@ -14,6 +15,7 @@ public final class UrlValidator {
     private static final Pattern PACKAGE_PATTERN =
             Pattern.compile("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$");
     private static final Pattern SHA256_PATTERN = Pattern.compile("^[0-9a-fA-F]{64}$");
+    private static final Pattern NUMERIC_ONLY_PATTERN = Pattern.compile("^(?:[0-9]+|0x[0-9a-fA-F]+)$");
 
     private UrlValidator() {}
 
@@ -85,6 +87,9 @@ public final class UrlValidator {
         if (isMetadataHost(lowerHost)) {
             return Result.fail("Blocked cloud metadata address");
         }
+        if (NUMERIC_ONLY_PATTERN.matcher(lowerHost).matches()) {
+            return Result.fail("Obfuscated numeric IP hosts are not permitted");
+        }
         if (!allowLoopback && isLoopbackHost(lowerHost)) {
             return Result.fail("Blocked loopback or unspecified address");
         }
@@ -110,12 +115,26 @@ public final class UrlValidator {
         return sha256 != null && SHA256_PATTERN.matcher(sha256.trim()).matches();
     }
 
+    /** Defense-in-depth check on DNS-resolved addresses to block DNS-rebinding SSRF. */
+    public static boolean isBlockedResolvedAddress(InetAddress addr, boolean allowLoopback) {
+        if (addr == null) return true;
+        if (addr.isLinkLocalAddress() || addr.isAnyLocalAddress() || addr.isMulticastAddress()) {
+            return true;
+        }
+        if (!allowLoopback && addr.isLoopbackAddress()) {
+            return true;
+        }
+        String ip = addr.getHostAddress();
+        return ip != null && isMetadataHost(ip.toLowerCase(Locale.US));
+    }
+
     private static boolean isMetadataHost(String host) {
         return "169.254.169.254".equals(host)
                 || "169.254.170.2".equals(host)
                 || "metadata.google.internal".equals(host)
                 || "metadata.goog".equals(host)
                 || host.startsWith("169.254.")
+                || host.contains("::ffff:169.254.")
                 || host.contains("fd00:ec2::254");
     }
 
@@ -123,9 +142,13 @@ public final class UrlValidator {
         return "localhost".equals(host)
                 || host.endsWith(".localhost")
                 || "0.0.0.0".equals(host)
+                || host.startsWith("0.")
                 || "::1".equals(host)
                 || "[::1]".equals(host)
                 || "::".equals(host)
-                || host.startsWith("127.");
+                || "[::]".equals(host)
+                || host.startsWith("127.")
+                || host.contains("::ffff:127.")
+                || host.contains("::ffff:0.");
     }
 }

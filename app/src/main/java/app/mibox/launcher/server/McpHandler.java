@@ -4,6 +4,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,6 +15,9 @@ import app.mibox.launcher.domain.DeviceSnapshot;
 import app.mibox.launcher.domain.LauncherController;
 import app.mibox.launcher.domain.LauncherState;
 import app.mibox.launcher.domain.TelemetryStatus;
+import app.mibox.launcher.domain.UpdateStatus;
+import app.mibox.launcher.theme.ThemeRegistry;
+import app.mibox.launcher.theme.ThemeTokens;
 
 /**
  * Pure-JVM Streamable HTTP MCP Server (JSON-RPC 2.0) backed by {@link LauncherState} and {@link LauncherController}.
@@ -139,9 +143,10 @@ public final class McpHandler {
                         new String[]{"hidden"}), false, false, true));
         tools.put(tool("get_ui_state", "Get current pinned apps, hidden apps, UI theme/splash/clock config, and telemetry status.",
                 objSchema(new JSONObject(), null), true, false, true));
-        tools.put(tool("update_ui_config", "Update launcher UI preferences (theme, splash, clock, watermark, shelfScale) or OpenObserve OTLP settings.",
+        tools.put(tool("update_ui_config", "Update launcher UI preferences (theme, themeOverrides, splash, clock, watermark, shelfScale), OpenObserve OTLP settings, or GitHub auto-update settings (hot-reloads TV live).",
                 objSchema(new JSONObject()
-                        .put("theme", prop("string", "navy | midnight | aurora"))
+                        .put("theme", prop("string", "Any built-in or device-folder theme ID (see list_themes)"))
+                        .put("themeOverrides", prop("object", "Live partial Design System token overrides ({colors, layout, backdrop}) or null to reset"))
                         .put("splashEnabled", prop("boolean", "Enable RJ startup splash"))
                         .put("splashDurationMs", prop("integer", "Splash duration in ms (0..30000)"))
                         .put("showClock", prop("boolean", "Show clock in top header"))
@@ -150,7 +155,11 @@ public final class McpHandler {
                         .put("otlpEnabled", prop("boolean", "Enable OpenObserve OTLP hostmetrics push"))
                         .put("otlpEndpoint", prop("string", "OpenObserve OTLP HTTP metrics URL"))
                         .put("otlpHostHeader", prop("string", "Optional HTTP Host header (e.g. observe.home.arpa)"))
-                        .put("otlpIntervalSec", prop("integer", "Push interval seconds (15..3600)")),
+                        .put("otlpIntervalSec", prop("integer", "Push interval seconds (15..3600)"))
+                        .put("autoUpdateEnabled", prop("boolean", "Enable periodic GitHub Releases update checks"))
+                        .put("autoUpdateAutoInstall", prop("boolean", "Automatically trigger install prompt when foregrounded"))
+                        .put("autoUpdateCheckIntervalHours", prop("integer", "Update check interval in hours (1..168)"))
+                        .put("autoUpdateRepo", prop("string", "GitHub owner/repo slug for self-updates")),
                         null), false, false, true));
         tools.put(tool("show_tv_notification", "Display a non-intrusive TV notification banner on screen.",
                 objSchema(new JSONObject()
@@ -164,6 +173,66 @@ public final class McpHandler {
                 objSchema(new JSONObject(), null), false, false, true));
         tools.put(tool("push_telemetry_now", "Trigger an immediate OpenObserve OTLP hostmetrics push and return status.",
                 objSchema(new JSONObject(), null), false, false, false));
+        tools.put(tool("check_for_update", "Check GitHub Releases for a newer signed RJ Super Launcher APK and return update status.",
+                objSchema(new JSONObject(), null), true, false, true));
+        tools.put(tool("install_update", "Download the SHA-256 verified latest GitHub Release APK and start Android self-update installation.",
+                objSchema(new JSONObject()
+                        .put("force", prop("boolean", "Reinstall latest release even if already on the same version")),
+                        null), false, true, false));
+        tools.put(tool("list_managed_app_updates", "List apps configured for GitHub Releases auto-check/auto-install and their latest version status.",
+                objSchema(new JSONObject(), null), true, false, true));
+        tools.put(tool("configure_managed_app_updates", "Set the list of Android apps tracked for GitHub Releases updates ({packageName, repo, assetPattern?, checksumAsset?, autoCheck?, autoInstall?}).",
+                objSchema(new JSONObject()
+                        .put("managedApps", new JSONObject().put("type", "array")
+                                .put("items", new JSONObject().put("type", "object"))
+                                .put("description", "Array of managed GitHub app specs")),
+                        new String[]{"managedApps"}), false, false, true));
+        tools.put(tool("check_managed_app_updates", "Check GitHub Releases immediately for all configured apps (or a single packageName).",
+                objSchema(new JSONObject()
+                        .put("packageName", prop("string", "Optional single packageName to check")),
+                        null), true, false, true));
+        tools.put(tool("install_managed_app_update", "Download and install the SHA-256 verified latest GitHub Release APK for a configured managed app.",
+                objSchema(new JSONObject()
+                        .put("packageName", prop("string", "Configured Android packageName"))
+                        .put("force", prop("boolean", "Reinstall even if already on the same version")),
+                        new String[]{"packageName"}), false, true, false));
+        tools.put(tool("list_themes", "List all built-in and custom device-folder themes, active theme tokens, and theme folder paths.",
+                objSchema(new JSONObject(), null), true, false, true));
+        tools.put(tool("get_theme_schema", "Inspect current active theme tokens plus every editable color, layout, and backdrop option (with types, ranges, enums, current values, and examples) before editing themes.",
+                objSchema(new JSONObject(), null), true, false, true));
+        tools.put(tool("edit_current_theme", "Live-edit the current theme (deep-merges colors/layout/backdrop with instant TV hot-reload). Optionally set saveAs to persist as a new custom folder theme or resetOverrides to revert.",
+                objSchema(new JSONObject()
+                        .put("theme", prop("string", "Optional base theme ID to switch to first"))
+                        .put("colors", prop("object", "Partial hex color token edits (e.g. {\"accent\":\"#FF7A59\",\"ring\":\"#FFD166\"})"))
+                        .put("layout", prop("object", "Partial layout edits (cardRadiusDp, heroRadiusDp, panelRadiusDp, focusScale, cardColumns)"))
+                        .put("backdrop", prop("object", "Partial backdrop edits (style: ribbon|aurora|minimal|solid, showHearts, ribbonIntensity, watermarkAlpha)"))
+                        .put("resetOverrides", prop("boolean", "Clear existing live overrides before applying edits"))
+                        .put("saveAs", prop("string", "Optional slug ID to save the edited theme into device themes/ folder and activate"))
+                        .put("name", prop("string", "Display name when saveAs is set"))
+                        .put("description", prop("string", "Description when saveAs is set")),
+                        null), false, false, true));
+        tools.put(tool("set_theme", "Switch active theme by ID and/or apply live Design System token overrides (hot-reloads TV immediately).",
+                objSchema(new JSONObject()
+                        .put("theme", prop("string", "Theme ID (e.g. navy, tokyo-night, catppuccin, oled, or custom folder theme)"))
+                        .put("themeOverrides", prop("object", "Optional partial {colors, layout, backdrop} overrides (or empty object to clear)")),
+                        null), false, false, true));
+        tools.put(tool("upsert_custom_theme", "Create or update a custom JSON theme in the device themes/ folder with optional extends inheritance and live hot-reload.",
+                objSchema(new JSONObject()
+                        .put("id", prop("string", "Lowercase slug theme ID (e.g. sunset-glow)"))
+                        .put("name", prop("string", "Display name"))
+                        .put("description", prop("string", "Short description"))
+                        .put("extends", prop("string", "Parent theme ID to inherit from (default: navy)"))
+                        .put("colors", prop("object", "Hex color token overrides (#RRGGBB or #AARRGGBB)"))
+                        .put("layout", prop("object", "Shape/layout tokens (cardRadiusDp, heroRadiusDp, panelRadiusDp, focusScale, cardColumns)"))
+                        .put("backdrop", prop("object", "Backdrop tokens (style: ribbon|aurora|minimal|solid, showHearts, ribbonIntensity, watermarkAlpha)"))
+                        .put("activate", prop("boolean", "Immediately switch to and hot-reload this theme on TV (default: true)")),
+                        new String[]{"id"}), false, false, true));
+        tools.put(tool("delete_custom_theme", "Delete a custom theme JSON file from the device themes/ folder.",
+                objSchema(new JSONObject()
+                        .put("id", prop("string", "Custom theme ID to delete")),
+                        new String[]{"id"}), false, true, false));
+        tools.put(tool("reload_themes", "Rescan the device themes/ folder and hot-reload the active theme on TV.",
+                objSchema(new JSONObject(), null), false, false, true));
 
         return new JSONObject().put("tools", tools);
     }
@@ -256,6 +325,134 @@ public final class McpHandler {
                 TelemetryStatus ts = controller.pushTelemetryNow();
                 return toolOk(ts.toJson());
             }
+            case "check_for_update": {
+                UpdateStatus us = controller.checkForUpdate();
+                return toolOk(us.toJson());
+            }
+            case "install_update": {
+                boolean force = args.optBoolean("force", false);
+                return actionToolResult(controller.installUpdate(force));
+            }
+            case "list_managed_app_updates":
+                return toolOk(controller.getManagedAppUpdates());
+            case "configure_managed_app_updates": {
+                JSONArray arr = args.optJSONArray("managedApps");
+                if (arr == null) return toolError("managedApps array is required");
+                try {
+                    state.applyConfigPatch(new JSONObject().put("managedApps", arr));
+                } catch (IllegalArgumentException e) {
+                    return toolError(e.getMessage());
+                }
+                return toolOk(controller.getManagedAppUpdates());
+            }
+            case "check_managed_app_updates": {
+                String pkg = args.optString("packageName", "").trim();
+                try {
+                    return toolOk(controller.checkManagedAppUpdates(pkg));
+                } catch (IllegalArgumentException e) {
+                    return toolError(e.getMessage());
+                }
+            }
+            case "install_managed_app_update": {
+                String pkg = args.optString("packageName", "").trim();
+                if (!UrlValidator.isValidPackageName(pkg)) {
+                    return toolError("Invalid packageName: " + pkg);
+                }
+                return actionToolResult(controller.installManagedAppUpdate(pkg, args.optBoolean("force", false)));
+            }
+            case "list_themes":
+                return toolOk(controller.getThemesCatalog());
+            case "get_theme_schema":
+                return toolOk(controller.getThemeSchema());
+            case "edit_current_theme": {
+                try {
+                    boolean reset = args.optBoolean("resetOverrides", false);
+                    String baseThemeId = args.has("theme")
+                            ? args.optString("theme", "").trim().toLowerCase(java.util.Locale.US)
+                            : state.getConfig().theme;
+                    if (controller.getTheme(baseThemeId) == null) {
+                        return toolError("Unknown theme: " + baseThemeId);
+                    }
+                    JSONObject baseOv = reset ? new JSONObject() : state.getConfig().parsedThemeOverrides();
+                    JSONObject merged = ThemeRegistry.mergeOverrides(baseOv, args);
+                    String saveAs = args.optString("saveAs", "").trim().toLowerCase(java.util.Locale.US);
+                    if (!saveAs.isEmpty()) {
+                        JSONObject def = new JSONObject();
+                        def.put("id", saveAs);
+                        def.put("extends", baseThemeId);
+                        if (args.has("name")) def.put("name", args.optString("name", saveAs));
+                        if (args.has("description")) def.put("description", args.optString("description", ""));
+                        if (merged.has("colors")) def.put("colors", merged.getJSONObject("colors"));
+                        if (merged.has("layout")) def.put("layout", merged.getJSONObject("layout"));
+                        if (merged.has("backdrop")) def.put("backdrop", merged.getJSONObject("backdrop"));
+                        ThemeTokens saved = controller.saveCustomTheme(saveAs, def, true);
+                        state.applyConfigPatch(new JSONObject()
+                                .put("theme", saved.id)
+                                .put("themeOverrides", JSONObject.NULL));
+                    } else {
+                        state.applyConfigPatch(new JSONObject()
+                                .put("theme", baseThemeId)
+                                .put("themeOverrides", merged.length() == 0 ? JSONObject.NULL : merged));
+                    }
+                    return toolOk(controller.getCurrentTheme());
+                } catch (IllegalArgumentException | IOException e) {
+                    return toolError(e.getMessage());
+                }
+            }
+            case "set_theme": {
+                JSONObject patch = new JSONObject();
+                if (args.has("theme")) {
+                    String themeId = args.optString("theme", "").trim();
+                    if (controller.getTheme(themeId) == null) {
+                        return toolError("Unknown theme: " + themeId);
+                    }
+                    patch.put("theme", themeId);
+                }
+                if (args.has("themeOverrides")) {
+                    patch.put("themeOverrides", args.opt("themeOverrides"));
+                }
+                if (patch.length() == 0) {
+                    return toolError("Provide theme and/or themeOverrides");
+                }
+                try {
+                    state.applyConfigPatch(patch);
+                } catch (IllegalArgumentException e) {
+                    return toolError(e.getMessage());
+                }
+                return toolOk(controller.getThemesCatalog());
+            }
+            case "upsert_custom_theme": {
+                String id = args.optString("id", "").trim();
+                boolean activate = args.optBoolean("activate", true);
+                try {
+                    ThemeTokens saved = controller.saveCustomTheme(id, args, activate);
+                    if (activate) {
+                        state.applyConfigPatch(new JSONObject().put("theme", saved.id));
+                    }
+                    return toolOk(saved.toJson());
+                } catch (IllegalArgumentException | IOException e) {
+                    return toolError(e.getMessage());
+                }
+            }
+            case "delete_custom_theme": {
+                String id = args.optString("id", "").trim();
+                try {
+                    boolean deleted = controller.deleteCustomTheme(id);
+                    if (!deleted) return toolError("Custom theme not found: " + id);
+                    if (id.equals(state.getConfig().theme) && controller.getTheme(id) == null) {
+                        state.applyConfigPatch(new JSONObject().put("theme", "navy"));
+                    }
+                    return toolOk(new JSONObject().put("ok", true).put("deleted", id));
+                } catch (IllegalArgumentException | IOException e) {
+                    return toolError(e.getMessage());
+                }
+            }
+            case "reload_themes": {
+                int customCount = controller.reloadThemes();
+                JSONObject cat = controller.getThemesCatalog();
+                cat.put("reloadedCustomCount", customCount);
+                return toolOk(cat);
+            }
             default:
                 throw new IllegalArgumentException("Unknown tool: " + name);
         }
@@ -269,6 +466,14 @@ public final class McpHandler {
                 "Launchable TV and mobile applications discovered on Mi Box 4"));
         resources.put(resource("mibox://ui/state", "Launcher UI State",
                 "Pinned apps, hidden apps, theme, splash, clock, and telemetry configuration"));
+        resources.put(resource("mibox://update/status", "Launcher Update Status",
+                "Current vs latest GitHub Release version, SHA-256 checksum, and self-update availability"));
+        resources.put(resource("mibox://themes", "Launcher Themes & Design Tokens",
+                "All built-in and device-folder themes, active resolved design tokens, and theme folder paths"));
+        resources.put(resource("mibox://themes/schema", "AI Theme Customization Schema & Current Options",
+                "Current active theme tokens plus every editable color, layout, and backdrop option with types, ranges, enums, and examples"));
+        resources.put(resource("mibox://apps/updates", "Managed GitHub App Updates",
+                "Configured GitHub-tracked apps with installed vs latest version and verified APK URLs"));
         return new JSONObject().put("resources", resources);
     }
 
@@ -289,6 +494,18 @@ public final class McpHandler {
             }
             case "mibox://ui/state":
                 jsonText = state.toUiStateJson(controller.getActiveScreen(), controller.getTelemetryStatus()).toString();
+                break;
+            case "mibox://update/status":
+                jsonText = controller.getUpdateStatus().toJson().toString();
+                break;
+            case "mibox://themes":
+                jsonText = controller.getThemesCatalog().toString();
+                break;
+            case "mibox://themes/schema":
+                jsonText = controller.getThemeSchema().toString();
+                break;
+            case "mibox://apps/updates":
+                jsonText = controller.getManagedAppUpdates().toString();
                 break;
             default:
                 throw new IllegalArgumentException("Unknown resource URI: " + uri);

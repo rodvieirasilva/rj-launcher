@@ -5,8 +5,10 @@
 # Keep BuildConfig metadata constants used by /version and Settings overlay
 -keep class app.mibox.launcher.BuildConfig { *; }
 
-# Keep org.json classes cleanly without warnings
+# Keep org.json & NanoHTTPD classes cleanly without warnings
 -dontwarn org.json.**
+-dontwarn fi.iki.elonen.**
+-keep class fi.iki.elonen.NanoHTTPD** { *; }
 
 # Strip verbose/debug Android Log calls in release builds
 -assumenosideeffects class android.util.Log {

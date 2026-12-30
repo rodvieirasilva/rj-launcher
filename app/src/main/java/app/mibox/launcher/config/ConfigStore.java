@@ -59,11 +59,8 @@ public final class ConfigStore {
     public static LauncherConfig buildTimeDefaults() {
         return LauncherConfig.builder()
                 .apiPort(BuildConfig.DEFAULT_API_PORT)
-                .apiToken(BuildConfig.DEFAULT_API_TOKEN)
                 .otlpEndpoint(BuildConfig.DEFAULT_OTLP_ENDPOINT)
                 .otlpHostHeader(BuildConfig.DEFAULT_OTLP_HOST_HEADER)
-                .otlpUser(BuildConfig.DEFAULT_OTLP_USER)
-                .otlpPassword(BuildConfig.DEFAULT_OTLP_PASSWORD)
                 .hostName(BuildConfig.DEFAULT_OTLP_HOST_NAME)
                 .otlpEnabled(!BuildConfig.DEFAULT_OTLP_ENDPOINT.isEmpty())
                 .build();

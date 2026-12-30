@@ -16,6 +16,7 @@ import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.util.Collections;
 import java.util.Enumeration;
+import java.util.HashMap;
 import java.util.Map;
 
 import app.mibox.launcher.domain.DeviceSnapshot;
@@ -27,7 +28,7 @@ public final class HostMetricsCollector {
 
     private final Context appContext;
     private final long startTimeEpochMs;
-    private Map<String, ProcStatParser.CpuTicks> lastCpuTicks = Collections.emptyMap();
+    private final Map<String, Map<String, ProcStatParser.CpuTicks>> lastCpuTicksByConsumer = new HashMap<>();
 
     public HostMetricsCollector(Context context) {
         this.appContext = context.getApplicationContext();
@@ -35,13 +36,26 @@ public final class HostMetricsCollector {
     }
 
     public synchronized DeviceSnapshot collect(String hostName, boolean foreground, int installedAppCount) {
+        return collect("default", hostName, foreground, installedAppCount);
+    }
+
+    public synchronized DeviceSnapshot collect(
+            String consumerKey,
+            String hostName,
+            boolean foreground,
+            int installedAppCount) {
         long now = System.currentTimeMillis();
+        String key = consumerKey != null && !consumerKey.isEmpty() ? consumerKey : "default";
+        Map<String, ProcStatParser.CpuTicks> prevTicks = lastCpuTicksByConsumer.get(key);
+        if (prevTicks == null) {
+            prevTicks = Collections.emptyMap();
+        }
         Map<String, ProcStatParser.CpuTicks> curTicks = ProcStatParser.parseProcStat(readFile("/proc/stat"));
         Map<String, DeviceSnapshot.CpuCoreSample> cores =
-                ProcStatParser.computeCoreSamples(lastCpuTicks, curTicks, ProcStatParser.DEFAULT_HZ);
-        double totalCpu = ProcStatParser.computeTotalUtilization(lastCpuTicks, curTicks);
+                ProcStatParser.computeCoreSamples(prevTicks, curTicks, ProcStatParser.DEFAULT_HZ);
+        double totalCpu = ProcStatParser.computeTotalUtilization(prevTicks, curTicks);
         if (!curTicks.isEmpty()) {
-            lastCpuTicks = curTicks;
+            lastCpuTicksByConsumer.put(key, curTicks);
         }
 
         ProcStatParser.LoadAvg load = ProcStatParser.parseLoadAvg(readFile("/proc/loadavg"));

@@ -19,8 +19,11 @@
 4. Verify no local secrets (`local.properties`, `.env`) are staged in `git status`.
 
 ## Signing & Distribution
-- Direct sideload builds are signed with the fixed `app/debug.keystore` so `adb install -r` upgrades in place on Mi Box 4 without losing the default HOME activity.
-- Pushing a `v*` tag (e.g. `git tag v2.0.0 && git push origin v2.0.0`) triggers `.github/workflows/build.yml`, which runs Gitleaks, tests, coverage, lint, builds the R8 release APK, generates `rj-super-launcher.apk.sha256`, and attaches both to the GitHub Release.
+- Direct sideload builds are signed with the fixed `app/debug.keystore` so `adb install -r` and in-app self-updates upgrade in place on Mi Box 4 without losing the default HOME activity.
+- Pushing a `v*` tag matching `app/build.gradle`'s `versionName` (e.g. `git tag -a v2.0.0 -m "v2.0.0" && git push origin v2.0.0`) triggers `.github/workflows/build.yml`:
+  1. `secrets` (Gitleaks) and `verify-and-build` (shellcheck, shfmt, actionlint, BATS, JUnit + >=80% JaCoCo, Android Lint `warningsAsErrors`, debug + minified R8 release APKs + R8 `mapping.txt`) run with `contents: read`.
+  2. Only after both pass, the tag-only `release` job (`contents: write`) verifies tag == `versionName` and `sha256sum -c`, then publishes the GitHub Release with `rj-super-launcher.apk` and `rj-super-launcher.apk.sha256`.
+- Installed launchers automatically discover new GitHub Releases over HTTPS, verify the `.sha256` digest, notify on screen when foregrounded, and install in place via `SuperSettingsOverlay`, `POST /api/v1/update/install`, or MCP `install_update`.
 
 ## Rollback Procedure
 1. Download the previous release APK (`rj-super-launcher.apk`) and verify its SHA-256 checksum.

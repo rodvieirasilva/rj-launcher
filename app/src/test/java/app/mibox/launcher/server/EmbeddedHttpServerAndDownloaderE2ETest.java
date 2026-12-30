@@ -6,13 +6,12 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.ServerSocket;
-import java.net.Socket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -26,7 +25,11 @@ import app.mibox.launcher.domain.DeviceSnapshot;
 import app.mibox.launcher.domain.LauncherController;
 import app.mibox.launcher.domain.LauncherState;
 import app.mibox.launcher.domain.TelemetryStatus;
+import app.mibox.launcher.domain.UpdateStatus;
 import app.mibox.launcher.installer.ApkDownloader;
+import app.mibox.launcher.theme.BuiltInThemes;
+import app.mibox.launcher.theme.ThemeTokens;
+import fi.iki.elonen.NanoHTTPD;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -75,12 +78,19 @@ public class EmbeddedHttpServerAndDownloaderE2ETest {
         byte[] fakeApk = new byte[]{'P', 'K', 0x03, 0x04, 0x14, 0x00, 0x08, 0x00, 0x01, 0x02};
         String expectedSha = sha256Hex(fakeApk);
 
-        try (ServerSocket ss = new ServerSocket(0)) {
-            int port = ss.getLocalPort();
-            Thread fileServer = new Thread(() -> serveOneShotResponses(ss, fakeApk));
-            fileServer.setDaemon(true);
-            fileServer.start();
-
+        NanoHTTPD fileServer = new NanoHTTPD("127.0.0.1", 0) {
+            @Override
+            public Response serve(IHTTPSession session) {
+                byte[] payload = session.getUri().contains("html")
+                        ? "<html>not an apk</html>".getBytes(StandardCharsets.UTF_8)
+                        : fakeApk;
+                return newFixedLengthResponse(Response.Status.OK, "application/octet-stream",
+                        new ByteArrayInputStream(payload), payload.length);
+            }
+        };
+        fileServer.start(3000, true);
+        try {
+            int port = fileServer.getListeningPort();
             ApkDownloader downloader = new ApkDownloader(1024, true);
 
             // 1. Valid APK + matching SHA-256
@@ -109,24 +119,8 @@ public class EmbeddedHttpServerAndDownloaderE2ETest {
             }
 
             assertEquals(0, tmp.getRoot().listFiles().length);
-        }
-    }
-
-    private static void serveOneShotResponses(ServerSocket ss, byte[] fakeApk) {
-        for (int i = 0; i < 3; i++) {
-            try (Socket s = ss.accept()) {
-                HttpRequest req = HttpRequest.parse(s.getInputStream());
-                byte[] payload = (req != null && req.path.contains("html"))
-                        ? "<html>not an apk</html>".getBytes(StandardCharsets.UTF_8)
-                        : fakeApk;
-                OutputStream out = s.getOutputStream();
-                String hdr = "HTTP/1.1 200 OK\r\nContent-Length: " + payload.length + "\r\nConnection: close\r\n\r\n";
-                out.write(hdr.getBytes(StandardCharsets.ISO_8859_1));
-                out.write(payload);
-                out.flush();
-            } catch (IOException ignored) {
-                return;
-            }
+        } finally {
+            fileServer.stop();
         }
     }
 
@@ -182,6 +176,23 @@ public class EmbeddedHttpServerAndDownloaderE2ETest {
             @Override public DeviceSnapshot getDeviceSnapshot() { return DeviceSnapshot.builder().build(); }
             @Override public TelemetryStatus getTelemetryStatus() { return TelemetryStatus.idle(true, "", "mibox4", 60); }
             @Override public TelemetryStatus pushTelemetryNow() { return getTelemetryStatus(); }
+            @Override public UpdateStatus getUpdateStatus() {
+                return UpdateStatus.idle(true, false, "rodvieirasilva/rj-launcher", "2.0.0");
+            }
+            @Override public UpdateStatus checkForUpdate() { return getUpdateStatus(); }
+            @Override public ActionResult installUpdate(boolean force) { return ActionResult.ok("up to date"); }
+            @Override public JSONObject getManagedAppUpdates() { return new JSONObject(); }
+            @Override public JSONObject checkManagedAppUpdates(String pkg) { return new JSONObject(); }
+            @Override public ActionResult installManagedAppUpdate(String pkg, boolean force) { return ActionResult.ok("ok"); }
+            @Override public JSONObject getThemesCatalog() { return new JSONObject(); }
+            @Override public JSONObject getCurrentTheme() { return new JSONObject(); }
+            @Override public JSONObject getThemeSchema() { return new JSONObject(); }
+            @Override public ThemeTokens getTheme(String id) { return BuiltInThemes.byId(id); }
+            @Override public ThemeTokens saveCustomTheme(String id, JSONObject def, boolean activate) {
+                return BuiltInThemes.NAVY;
+            }
+            @Override public boolean deleteCustomTheme(String id) { return false; }
+            @Override public int reloadThemes() { return 0; }
             @Override public String getActiveScreen() { return "home"; }
             @Override public String readAssetText(String path) { return "{}"; }
         };

@@ -79,7 +79,7 @@ public final class TvToastOverlay extends FrameLayout {
     public void applyPalette(Palette p) {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor((p.raised & 0x00FFFFFF) | 0xEB000000);
-        bg.setCornerRadius(px(14));
+        bg.setCornerRadius(px(Math.max(8f, p.panelRadiusDp - 4f)));
         bg.setStroke(Math.max(1, px(1.5f)), p.onEdge);
         card.setBackground(bg);
 

@@ -3,15 +3,13 @@ package app.mibox.launcher.server;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.IOException;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Pure-JVM HTTP/1.1 response representation with RFC 9457 Problem Details error helpers.
+ * Transport-agnostic HTTP response representation with RFC 9457 Problem Details error helpers.
  */
 public final class HttpResponse {
 
@@ -74,34 +72,16 @@ public final class HttpResponse {
                 obj.put("detail", detail);
             }
         } catch (JSONException ignored) {
-            // cannot happen with string/int puts
+            // safe primitive puts
         }
         byte[] bytes = obj.toString().getBytes(StandardCharsets.UTF_8);
         return new HttpResponse(status, "application/problem+json; charset=utf-8", bytes, null);
     }
 
-    public void writeTo(OutputStream out) throws IOException {
-        StringBuilder sb = new StringBuilder(256);
-        sb.append("HTTP/1.1 ").append(status).append(' ').append(reasonPhrase(status)).append("\r\n");
-        if (contentType != null && !contentType.isEmpty()) {
-            sb.append("Content-Type: ").append(contentType).append("\r\n");
-        }
-        sb.append("Content-Length: ").append(body.length).append("\r\n");
-        sb.append("Connection: close\r\n");
-        for (Map.Entry<String, String> entry : headers.entrySet()) {
-            sb.append(entry.getKey()).append(": ").append(entry.getValue()).append("\r\n");
-        }
-        sb.append("\r\n");
-        out.write(sb.toString().getBytes(StandardCharsets.ISO_8859_1));
-        if (body.length > 0) {
-            out.write(body);
-        }
-        out.flush();
-    }
-
     public static String reasonPhrase(int status) {
         switch (status) {
             case 200: return "OK";
+            case 201: return "Created";
             case 202: return "Accepted";
             case 204: return "No Content";
             case 400: return "Bad Request";
@@ -110,7 +90,9 @@ public final class HttpResponse {
             case 404: return "Not Found";
             case 405: return "Method Not Allowed";
             case 413: return "Payload Too Large";
+            case 415: return "Unsupported Media Type";
             case 500: return "Internal Server Error";
+            case 502: return "Bad Gateway";
             case 503: return "Service Unavailable";
             default: return "Status";
         }

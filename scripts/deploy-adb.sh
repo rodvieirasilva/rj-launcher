@@ -18,12 +18,22 @@ die() {
   exit 1
 }
 
+TMP_CFG=""
+cleanup() {
+  if [[ -n $TMP_CFG && -f $TMP_CFG ]]; then
+    rm -f "$TMP_CFG"
+  fi
+}
+
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 trap 'printf "%s ERROR: %s:%s: %s failed\n" "$CTX" "${BASH_SOURCE[0]}" "$LINENO" "$BASH_COMMAND" >&2' ERR
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-DEVICE="${ADB_SERIAL:-${MIBOX_DEVICE:-192.168.15.211:5555}}"
+DEVICE="${ADB_SERIAL:-${MIBOX_DEVICE:-mibox4.home.arpa:5555}}"
 APK_PATH="${RJ_APK_PATH:-${REPO_ROOT}/app/build/outputs/apk/release/app-release.apk}"
 API_PORT="${RJ_API_PORT:-8788}"
 DRY_RUN=0
@@ -37,7 +47,7 @@ Usage: ./scripts/deploy-adb.sh [OPTIONS]
 Build (optional) and install RJ Super Launcher on Xiaomi Mi Box 4 via ADB.
 
 Options:
-  --device HOST:PORT   ADB target (default: $ADB_SERIAL or 192.168.15.211:5555)
+  --device HOST:PORT   ADB target (default: $ADB_SERIAL or mibox4.home.arpa:5555)
   --apk PATH           Path to APK (default: app/build/outputs/apk/release/app-release.apk)
   --build              Run `mise run build` before installing
   --configure-otlp     Push runtime OpenObserve OTLP settings via LAN REST API using env vars
@@ -136,14 +146,13 @@ if [[ $CONFIGURE_OTLP -eq 1 ]]; then
       --arg pass "${RJ_OTLP_PASSWORD:-}" \
       --arg hn "${RJ_OTLP_HOST_NAME:-mibox4}" \
       '{otlpEnabled:true, otlpEndpoint:$ep, otlpHostHeader:$hh, otlpUser:$user, otlpPassword:$pass, hostName:$hn}')"
-    tmp_cfg="$(mktemp)"
-    trap 'rm -f "${tmp_cfg:-}"' EXIT
-    chmod 600 "$tmp_cfg"
+    TMP_CFG="$(mktemp)"
+    chmod 600 "$TMP_CFG"
     if [[ -n ${RJ_API_TOKEN:-} ]]; then
-      printf 'header = "Authorization: Bearer %s"\n' "$RJ_API_TOKEN" >"$tmp_cfg"
+      printf 'header = "Authorization: Bearer %s"\n' "$RJ_API_TOKEN" >"$TMP_CFG"
     fi
     printf '%s' "$payload" | curl -fsS -X PUT \
-      -K "$tmp_cfg" \
+      -K "$TMP_CFG" \
       -H "Content-Type: application/json" \
       -H "X-Request-Id: ${RUN_ID}" \
       --data-binary @- \

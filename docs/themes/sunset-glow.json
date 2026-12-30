@@ -1,0 +1,33 @@
+{
+  "id": "sunset-glow",
+  "name": "Sunset Glow",
+  "description": "Warm twilight plum with coral-amber aurora wave",
+  "extends": "navy",
+  "colors": {
+    "bg": "#1A0B14",
+    "bgMid": "#26101D",
+    "bgDeep": "#321625",
+    "surface": "#220E19",
+    "raised": "#311626",
+    "accent": "#FF7A59",
+    "ring": "#FFD166",
+    "onText": "#FFE8D6",
+    "railStart": "#EB14080F",
+    "railEnd": "#9914080F",
+    "brandStart": "#FFD166",
+    "brandEnd": "#D94E4E"
+  },
+  "layout": {
+    "cardRadiusDp": 16,
+    "heroRadiusDp": 20,
+    "panelRadiusDp": 20,
+    "focusScale": 1.07,
+    "cardColumns": 6
+  },
+  "backdrop": {
+    "style": "aurora",
+    "showHearts": true,
+    "ribbonIntensity": 1.05,
+    "watermarkAlpha": 0.09
+  }
+}

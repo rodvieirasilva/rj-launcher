@@ -5,6 +5,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.URL;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -21,7 +22,7 @@ public final class ApkDownloader {
     public static final long DEFAULT_MAX_BYTES = 150L * 1024L * 1024L;
     private static final int CONNECT_TIMEOUT_MS = 10000;
     private static final int READ_TIMEOUT_MS = 30000;
-    private static final int MAX_REDIRECTS = 3;
+    private static final int MAX_REDIRECTS = 5;
 
     public static final class DownloadResult {
         public final File file;
@@ -37,18 +38,26 @@ public final class ApkDownloader {
 
     private final long maxBytes;
     private final boolean allowLoopback;
+    private final boolean requireHttps;
+    private final String userAgent;
 
     public ApkDownloader() {
-        this(DEFAULT_MAX_BYTES, false);
+        this(DEFAULT_MAX_BYTES, false, false, "RJSuperLauncher");
     }
 
     public ApkDownloader(long maxBytes, boolean allowLoopback) {
+        this(maxBytes, allowLoopback, false, "RJSuperLauncher");
+    }
+
+    public ApkDownloader(long maxBytes, boolean allowLoopback, boolean requireHttps, String userAgent) {
         this.maxBytes = maxBytes > 0 ? maxBytes : DEFAULT_MAX_BYTES;
         this.allowLoopback = allowLoopback;
+        this.requireHttps = requireHttps;
+        this.userAgent = userAgent != null && !userAgent.trim().isEmpty() ? userAgent.trim() : "RJSuperLauncher";
     }
 
     public DownloadResult download(String rawUrl, String expectedSha256, File cacheDir) throws IOException {
-        UrlValidator.Result valid = UrlValidator.validateApkUrl(rawUrl, allowLoopback);
+        UrlValidator.Result valid = validateUrl(rawUrl);
         if (!valid.valid) {
             throw new IOException("Invalid APK URL: " + valid.error);
         }
@@ -68,12 +77,14 @@ public final class ApkDownloader {
         try {
             int redirects = 0;
             while (true) {
-                conn = (HttpURLConnection) new URL(currentUrl).openConnection();
+                URL parsedUrl = new URL(currentUrl);
+                verifyResolvedAddresses(parsedUrl.getHost());
+                conn = (HttpURLConnection) parsedUrl.openConnection();
                 conn.setInstanceFollowRedirects(false);
                 conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
                 conn.setReadTimeout(READ_TIMEOUT_MS);
                 conn.setRequestMethod("GET");
-                conn.setRequestProperty("User-Agent", "RJSuperLauncher/2.0");
+                conn.setRequestProperty("User-Agent", userAgent);
 
                 int code = conn.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
@@ -85,8 +96,8 @@ public final class ApkDownloader {
                     if (location == null || location.trim().isEmpty()) {
                         throw new IOException("Redirect missing Location header");
                     }
-                    URL resolved = new URL(new URL(currentUrl), location);
-                    UrlValidator.Result nextValid = UrlValidator.validateApkUrl(resolved.toString(), allowLoopback);
+                    URL resolved = new URL(parsedUrl, location);
+                    UrlValidator.Result nextValid = validateUrl(resolved.toString());
                     if (!nextValid.valid) {
                         throw new IOException("Blocked redirect target: " + nextValid.error);
                     }
@@ -147,6 +158,25 @@ public final class ApkDownloader {
             if (!keepFile && tempFile.exists()) {
                 //noinspection ResultOfMethodCallIgnored
                 tempFile.delete();
+            }
+        }
+    }
+
+    private UrlValidator.Result validateUrl(String rawUrl) {
+        UrlValidator.Result res = UrlValidator.validateApkUrl(rawUrl, allowLoopback);
+        if (!res.valid) return res;
+        if (requireHttps && !allowLoopback && !res.normalizedUrl.startsWith("https://")) {
+            return UrlValidator.Result.fail("HTTPS is required for this download");
+        }
+        return res;
+    }
+
+    private void verifyResolvedAddresses(String host) throws IOException {
+        if (allowLoopback || host == null || host.isEmpty()) return;
+        InetAddress[] addrs = InetAddress.getAllByName(host);
+        for (InetAddress addr : addrs) {
+            if (UrlValidator.isBlockedResolvedAddress(addr, false)) {
+                throw new IOException("Blocked resolved target address for host: " + host);
             }
         }
     }

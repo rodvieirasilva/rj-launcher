@@ -14,6 +14,7 @@ import java.io.OutputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import app.mibox.launcher.BuildConfig;
 import app.mibox.launcher.core.AppLogger;
 
 /**
@@ -25,12 +26,15 @@ public final class ApkInstaller {
 
     private static final String TAG = "ApkInstaller";
     private final Context appContext;
-    private final ApkDownloader downloader;
+    private final ApkDownloader lanDownloader;
+    private final ApkDownloader httpsDownloader;
     private final ExecutorService executor;
 
     public ApkInstaller(Context context) {
         this.appContext = context.getApplicationContext();
-        this.downloader = new ApkDownloader();
+        String ua = "RJSuperLauncher/" + BuildConfig.VERSION_NAME;
+        this.lanDownloader = new ApkDownloader(ApkDownloader.DEFAULT_MAX_BYTES, false, false, ua);
+        this.httpsDownloader = new ApkDownloader(ApkDownloader.DEFAULT_MAX_BYTES, false, true, ua);
         this.executor = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "rj-apk-installer");
             t.setDaemon(true);
@@ -38,21 +42,36 @@ public final class ApkInstaller {
         });
     }
 
-    public void installAsync(final String url, final String expectedSha256, final Runnable onStarted) {
+    public void installAsync(final String url, final String expectedSha256, final Runnable onDone) {
+        runInstall(lanDownloader, url, expectedSha256, onDone);
+    }
+
+    public void installSelfUpdateAsync(final String url, final String expectedSha256, final Runnable onDone) {
+        runInstall(httpsDownloader, url, expectedSha256, onDone);
+    }
+
+    private void runInstall(
+            final ApkDownloader activeDownloader,
+            final String url,
+            final String expectedSha256,
+            final Runnable onDone) {
         executor.execute(() -> {
             File downloaded = null;
             try {
-                ApkDownloader.DownloadResult res = downloader.download(url, expectedSha256, appContext.getCacheDir());
+                ApkDownloader.DownloadResult res =
+                        activeDownloader.download(url, expectedSha256, appContext.getCacheDir());
                 downloaded = res.file;
                 AppLogger.info(TAG, "Downloaded APK bytes=" + res.sizeBytes + " sha256=" + res.sha256);
                 commitPackageInstallerSession(downloaded, res.sizeBytes);
-                if (onStarted != null) onStarted.run();
             } catch (Exception e) {
                 AppLogger.error(TAG, "APK install pipeline failed", e);
             } finally {
                 if (downloaded != null && downloaded.exists()) {
                     //noinspection ResultOfMethodCallIgnored
                     downloaded.delete();
+                }
+                if (onDone != null) {
+                    onDone.run();
                 }
             }
         });

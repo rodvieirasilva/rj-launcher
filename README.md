@@ -7,7 +7,9 @@ An ultra-fast, zero-bloat Android TV **super launcher** for the **Xiaomi Mi Box 
 1. **Built-in OpenObserve OTLP Host Telemetry** — pushes OpenTelemetry `hostmetrics`-compatible metrics every 60s so `mibox4` appears natively in OpenObserve **Infrastructure → Hosts** and the **Homelab Hosts & Storage** dashboard.
 2. **Embedded LAN REST API (`/api/v1/*`) + Streamable HTTP MCP Server (`POST /mcp`)** — inspect, launch, install, uninstall, pin, reorder, and hide apps, customize launcher UI/theme/splash/clock/watermark, display TV notification banners, and trigger telemetry pushes over LAN (default port `8788`).
 3. **Prometheus & StatLite Observability** — exposes `/healthz`, `/readyz`, `/version`, `/metrics` (Prometheus text), `/statlite/metrics` (StatLite v1 JSON), `/openapi.json`, and `/llms.txt`.
-4. **D-Pad Super Launcher Control Panel & Remote Quick Actions** — view LAN/MCP URLs, OpenObserve push status, toggle theme/splash/clock/telemetry, and long-press OK on any app to pin/unpin/hide/uninstall directly from the remote.
+4. **D-Pad Super Launcher Control Panel & Remote Quick Actions** — view LAN/MCP URLs, OpenObserve push status, switch/reload themes, toggle splash/clock/telemetry, check/install GitHub Release self-updates, and long-press OK on any app to pin/unpin/hide/uninstall directly from the remote.
+5. **Built-in GitHub Releases Auto-Updater** — periodically checks `rodvieirasilva/rj-launcher` GitHub Releases over HTTPS, verifies the `.sha256` checksum asset, shows a non-intrusive TV update toast (foreground only), and upgrades in place via Android `PackageInstaller` while preserving the default HOME binding.
+6. **Extensible Design System & Hot-Reload Theme Engine** — 8 curated TV themes (`navy`, `midnight`, `aurora`, `tokyo-night`, `catppuccin`, `emerald`, `crimson`, `oled`) plus custom JSON themes loaded from `/sdcard/Android/data/app.mibox.launcher/files/themes/` (with `extends` inheritance, full color/layout/backdrop tokens, and instant live hot-reload via REST API, MCP, or TV settings).
 
 ![Home screen](docs/screenshot-home.png)
 ![All apps](docs/screenshot-apps.png)
@@ -16,16 +18,18 @@ An ultra-fast, zero-bloat Android TV **super launcher** for the **Xiaomi Mi Box 
 
 ## Architecture
 
-Pure Java 8 + Android Views with **zero third-party runtime dependencies** (`~131 KB` minified `classes.dex`; `1.5 MB` R8 release APK including the bundled Nerd Font):
+Pure Java 8 + Android Views with only one tiny runtime library (`NanoHTTPD`, ~55 KB, zero transitive deps):
 
 - `app/src/main/java/app/mibox/launcher/`
-  - `MainActivity`, `RjSplash`, `Pins`, `ui/` — TV home screen, RJ romantic splash, themes (`navy`, `midnight`, `aurora`), TV toast overlay, D-pad Super Settings modal.
-  - `config/` — immutable `LauncherConfig` + atomic `ConfigStore` (app-private, excluded from backup, never exposes tokens/passwords in API responses).
-  - `core/` — `BuildMetadata`, `AppLogger` (MDC + automatic secret redaction), `UrlValidator` (SSRF, scheme, traversal, package & SHA-256 guards).
-  - `domain/` — plain-JVM `LauncherState`, `LauncherController`, DTOs (`AppSummary`, `DeviceSnapshot`, `TelemetryStatus`).
+  - `MainActivity`, `RjSplash`, `Pins`, `ui/` — TV home screen, RJ romantic splash, multi-style `RibbonBackdrop`, TV toast overlay, D-pad Super Settings modal.
+  - `theme/` — Design System `ThemeTokens`, `BuiltInThemes` (8 themes), `ThemeRegistry` (device folder loader + atomic JSON CRUD + hot-reload), `ThemeStore`.
+  - `config/` — immutable `LauncherConfig` + atomic `ConfigStore` (app-private, excluded from backup, never exposes tokens/passwords in API responses or `BuildConfig`).
+  - `core/` — `BuildMetadata`, `AppLogger` (MDC + automatic secret redaction), `UrlValidator` (SSRF, DNS-resolution, scheme, traversal, package & SHA-256 guards).
+  - `domain/` — plain-JVM `LauncherState`, `LauncherController`, DTOs (`AppSummary`, `DeviceSnapshot`, `TelemetryStatus`, `UpdateStatus`).
   - `telemetry/` — `ProcStatParser`, `OtlpPayloadBuilder`, `PrometheusFormatter`, `HostMetricsCollector`, `OtlpReporter`.
-  - `server/` — `EmbeddedHttpServer` (pure `ServerSocket`, 4-worker bounded pool), `ApiRouter`, `McpHandler`, `AuthGuard` (constant-time Bearer + Origin DNS-rebinding guard), `SuperLauncherService`.
-  - `installer/` — streaming `ApkDownloader` (150 MB cap, redirect re-validation, ZIP magic header, optional SHA-256) + Android `PackageInstaller` session flow (`ApkInstaller`, `InstallResultReceiver`).
+  - `server/` — `EmbeddedHttpServer` (`NanoHTTPD` with bounded 4-worker pool), `ApiRouter`, `OpenApiGenerator` (auto-generates OpenAPI 3.1 directly from registered routes), `McpHandler`, `AuthGuard`, `SuperLauncherService`.
+  - `installer/` — streaming `ApkDownloader` (150 MB cap, redirect & DNS SSRF re-validation, HTTPS mode, ZIP magic header, SHA-256 verification) + Android `PackageInstaller` session flow (`ApkInstaller`, `InstallResultReceiver`).
+  - `updater/` — pure-JVM `SemVer`, `GitHubReleaseParser`, `UpdateChecker` (HTTPS GitHub Releases API + `.sha256` asset), and `AutoUpdateManager` background scheduler.
 
 ---
 
@@ -93,10 +97,25 @@ Runnable examples live in [docs/api.http](docs/api.http). Machine-readable OpenA
 | `POST` | `/api/v1/ui/pins/add` | Pin package at optional `index` |
 | `DELETE` | `/api/v1/ui/pins/{pkg}` | Unpin package |
 | `PUT` | `/api/v1/ui/hidden` | Replace hidden apps list |
-| `PUT` | `/api/v1/ui/config` | Update theme (`navy`/`midnight`/`aurora`), splash, clock, watermark, scale, OTLP settings |
+| `PUT` | `/api/v1/ui/config` | Update theme, live `themeOverrides`, splash, clock, watermark, scale, OTLP, or auto-update settings (hot-reloads TV) |
 | `POST` | `/api/v1/ui/toast` / `/overlay` | Show non-intrusive TV notification banner |
 | `POST` | `/api/v1/ui/home` | Return to launcher home & refresh apps |
+| `GET` | `/api/v1/themes` | List all built-in + custom device-folder themes, resolved tokens, and folder paths |
+| `GET` | `/api/v1/themes/schema` | AI-friendly theme handbook: active tokens + all editable colors/layout/backdrop options & examples |
+| `GET` | `/api/v1/themes/current` | Active theme ID, live overrides, and resolved Design System tokens |
+| `PATCH` | `/api/v1/themes/current` | Live-edit current theme (deep-merges edits + hot-reloads TV; supports `saveAs` and `resetOverrides`) |
+| `GET` | `/api/v1/themes/{id}` | Get full Design System JSON tokens for a theme |
+| `PUT` | `/api/v1/themes/{id}` | Create/update custom JSON theme in device `themes/` folder (`activate: true` hot-reloads TV live) |
+| `DELETE` | `/api/v1/themes/{id}` | Delete a custom folder theme |
+| `POST` | `/api/v1/themes/reload` | Rescan device `themes/` folder and hot-reload TV UI immediately |
+| `GET` | `/api/v1/apps/updates` | List configured GitHub-tracked apps and cached release update status |
+| `PUT` | `/api/v1/apps/updates/config` | Configure GitHub Releases auto-check/auto-install rules for tracked apps (`managedApps`) |
+| `POST` | `/api/v1/apps/updates/check` | Check GitHub Releases now for all configured apps (or a single `packageName`) |
+| `POST` | `/api/v1/apps/updates/install` | Download SHA-256 verified GitHub Release APK and install update for a managed app |
 | `POST` | `/api/v1/telemetry/push` | Trigger an immediate OpenObserve OTLP push |
+| `GET` | `/api/v1/update/status` | Cached GitHub Releases update status, latest version, and SHA-256 |
+| `POST` | `/api/v1/update/check` | Check GitHub Releases now for a newer signed launcher APK |
+| `POST` | `/api/v1/update/install` | Download SHA-256 verified latest release APK and start in-place upgrade |
 
 > **APK Install on Non-Rooted Android 9 TV**: `POST /api/v1/apps/install` streams the APK directly into Android's `PackageInstaller` session and cleans up the cache file immediately. On non-rooted Android 9, Android shows the standard one-click system confirmation prompt on screen (if Device Owner is ever enabled via `dpm`, `PackageInstaller` commits silently with no prompt).
 
@@ -106,8 +125,8 @@ Runnable examples live in [docs/api.http](docs/api.http). Machine-readable OpenA
 
 Implements **MCP Streamable HTTP (JSON-RPC 2.0, `2025-03-26`)** backed by the same service layer as the REST API (with Origin/DNS-rebinding protection and optional Bearer auth). See [SKILL.md](SKILL.md) for agent integration instructions.
 
-- **Tools (12)**: `list_apps`, `launch_app`, `install_apk`, `uninstall_app`, `set_pins`, `hide_apps`, `get_ui_state`, `update_ui_config`, `show_tv_notification`, `get_device_status`, `return_home`, `push_telemetry_now`.
-- **Resources (3)**: `mibox://device/status`, `mibox://apps/installed`, `mibox://ui/state`.
+- **Tools (25)**: `list_apps`, `launch_app`, `install_apk`, `uninstall_app`, `set_pins`, `hide_apps`, `get_ui_state`, `update_ui_config`, `show_tv_notification`, `get_device_status`, `return_home`, `push_telemetry_now`, `check_for_update`, `install_update`, `list_managed_app_updates`, `configure_managed_app_updates`, `check_managed_app_updates`, `install_managed_app_update`, `list_themes`, `get_theme_schema`, `edit_current_theme`, `set_theme`, `upsert_custom_theme`, `delete_custom_theme`, `reload_themes`.
+- **Resources (7)**: `mibox://device/status`, `mibox://apps/installed`, `mibox://ui/state`, `mibox://update/status`, `mibox://themes`, `mibox://themes/schema`, `mibox://apps/updates`.
 
 ---
 

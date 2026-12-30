@@ -4,7 +4,8 @@ build/
 app/build/
 local.properties
 .env
-.env.local
+.env.*
+!.env.example
 *.local.txt
 .idea/
 *.iml

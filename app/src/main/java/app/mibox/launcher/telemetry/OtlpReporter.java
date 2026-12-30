@@ -34,6 +34,14 @@ public final class OtlpReporter {
     private static final int READ_TIMEOUT_MS = 10000;
     private static final int MAX_BACKOFF_SEC = 300;
 
+    static {
+        try {
+            System.setProperty("sun.net.http.allowRestrictedHeaders", "true");
+        } catch (SecurityException ignored) {
+            // Optional on non-Sun JVMs
+        }
+    }
+
     private final SnapshotProvider snapshotProvider;
     private final String serviceVersion;
     private final ScheduledExecutorService executor;
@@ -141,7 +149,6 @@ public final class OtlpReporter {
             JSONObject payload = OtlpPayloadBuilder.build(snapshot, cfg.environment, serviceVersion);
             byte[] body = payload.toString().getBytes(StandardCharsets.UTF_8);
 
-            System.setProperty("sun.net.http.allowRestrictedHeaders", "true");
             URL url = new URL(cfg.otlpEndpoint);
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");

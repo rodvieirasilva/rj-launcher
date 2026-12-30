@@ -1,0 +1,33 @@
+{
+  "id": "cyber-magenta",
+  "name": "Cyber Magenta",
+  "description": "Deep neon indigo with hot magenta and electric cyan ribbon",
+  "extends": "tokyo-night",
+  "colors": {
+    "bg": "#0B0719",
+    "bgMid": "#130C2A",
+    "bgDeep": "#1C113D",
+    "surface": "#160E30",
+    "raised": "#211647",
+    "accent": "#FF2E97",
+    "ring": "#00F5D4",
+    "onText": "#FFE3F2",
+    "railStart": "#EB080514",
+    "railEnd": "#99080514",
+    "brandStart": "#FF2E97",
+    "brandEnd": "#00BBF9"
+  },
+  "layout": {
+    "cardRadiusDp": 14,
+    "heroRadiusDp": 18,
+    "panelRadiusDp": 18,
+    "focusScale": 1.08,
+    "cardColumns": 6
+  },
+  "backdrop": {
+    "style": "ribbon",
+    "showHearts": false,
+    "ribbonIntensity": 1.25,
+    "watermarkAlpha": 0.1
+  }
+}

@@ -10,9 +10,12 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.view.View;
 
+import app.mibox.launcher.theme.ThemeTokens;
+
 /**
- * Luminous glass ribbon backdrop with subtle hearts and configurable watermark,
- * rendered with plain Canvas paths and gradients (zero bitmaps, zero blur filters).
+ * Multi-style Design System TV backdrop supporting {@code ribbon}, {@code aurora},
+ * {@code minimal}, and {@code solid} styles, optional floating hearts, and configurable watermark,
+ * rendered with pure Canvas paths/gradients (zero bitmaps, zero blur filters).
  */
 public final class RibbonBackdrop extends View {
 
@@ -78,56 +81,104 @@ public final class RibbonBackdrop extends View {
         c.drawPath(shifted, paint);
     }
 
+    private static int scaleAlpha(int argb, float factor) {
+        int a = (argb >>> 24) & 0xFF;
+        int scaled = Math.max(0, Math.min(255, Math.round(a * factor)));
+        return (scaled << 24) | (argb & 0x00FFFFFF);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
+        if (w <= 0 || h <= 0) return;
         int acc = palette.accent & 0x00FFFFFF;
         int rng = palette.ring & 0x00FFFFFF;
         int bgRgb = palette.bg & 0x00FFFFFF;
+        float intensity = palette.ribbonIntensity;
+        String style = palette.backdropStyle;
 
         paint.setStyle(Paint.Style.FILL);
-        paint.setShader(new LinearGradient(0, 0, 0, h,
-                new int[]{palette.bg, palette.bgMid, palette.bgDeep},
-                new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-        canvas.drawRect(0, 0, w, h, paint);
+        if (ThemeTokens.BACKDROP_SOLID.equals(style)) {
+            paint.setShader(null);
+            paint.setColor(palette.bg);
+            canvas.drawRect(0, 0, w, h, paint);
+        } else {
+            paint.setShader(new LinearGradient(0, 0, 0, h,
+                    new int[]{palette.bg, palette.bgMid, palette.bgDeep},
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, h, paint);
 
-        paint.setShader(new RadialGradient(0.72f * w, 1.05f * h, 0.65f * w,
-                new int[]{0x4A000000 | acc, 0x00000000}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
-        canvas.drawRect(0, 0, w, h, paint);
+            if (ThemeTokens.BACKDROP_AURORA.equals(style)) {
+                paint.setShader(new RadialGradient(0.78f * w, 0.18f * h, 0.62f * w,
+                        new int[]{scaleAlpha(0x52000000 | rng, intensity), 0x00000000},
+                        new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawRect(0, 0, w, h, paint);
+                paint.setShader(new RadialGradient(0.58f * w, 0.96f * h, 0.68f * w,
+                        new int[]{scaleAlpha(0x46000000 | acc, intensity), 0x00000000},
+                        new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawRect(0, 0, w, h, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                band(canvas, -0.04f, 0.16f,
+                        scaleAlpha(0x20000000 | acc, intensity),
+                        scaleAlpha(0x55000000 | rng, intensity),
+                        scaleAlpha(0x28000000 | acc, intensity));
+            } else if (ThemeTokens.BACKDROP_MINIMAL.equals(style)) {
+                paint.setShader(new RadialGradient(0.80f * w, 0.95f * h, 0.58f * w,
+                        new int[]{scaleAlpha(0x36000000 | acc, intensity), 0x00000000},
+                        new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawRect(0, 0, w, h, paint);
+            } else {
+                // Default: luminous glass ribbon
+                paint.setShader(new RadialGradient(0.72f * w, 1.05f * h, 0.65f * w,
+                        new int[]{scaleAlpha(0x4A000000 | acc, intensity), 0x00000000},
+                        new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawRect(0, 0, w, h, paint);
 
-        paint.setStyle(Paint.Style.STROKE);
-        band(canvas, 0f, 0.30f, 0x14000000 | acc, 0x2A000000 | rng, 0x1A000000 | acc);
-        band(canvas, 0f, 0.19f, 0x26000000 | acc, 0x47000000 | rng, 0x33000000 | acc);
-        band(canvas, 0f, 0.095f, 0x66000000 | acc, 0xB0000000 | rng, 0x80000000 | acc);
-        band(canvas, -0.02f, 0.012f, 0x00FFFFFF, 0x99000000 | rng, 0x66000000 | rng);
-        band(canvas, 0.012f, 0.004f, 0x00FFFFFF, 0x66FFFFFF, 0x33FFFFFF);
-        band(canvas, 0.085f, 0.03f, 0x33000000 | acc, 0x80000000 | rng, 0x66000000 | acc);
-        band(canvas, 0.077f, 0.003f, 0x00FFFFFF, 0x55000000 | rng, 0x44000000 | rng);
+                paint.setStyle(Paint.Style.STROKE);
+                band(canvas, 0f, 0.30f, scaleAlpha(0x14000000 | acc, intensity),
+                        scaleAlpha(0x2A000000 | rng, intensity), scaleAlpha(0x1A000000 | acc, intensity));
+                band(canvas, 0f, 0.19f, scaleAlpha(0x26000000 | acc, intensity),
+                        scaleAlpha(0x47000000 | rng, intensity), scaleAlpha(0x33000000 | acc, intensity));
+                band(canvas, 0f, 0.095f, scaleAlpha(0x66000000 | acc, intensity),
+                        scaleAlpha(0xB0000000 | rng, intensity), scaleAlpha(0x80000000 | acc, intensity));
+                band(canvas, -0.02f, 0.012f, 0x00FFFFFF,
+                        scaleAlpha(0x99000000 | rng, intensity), scaleAlpha(0x66000000 | rng, intensity));
+                band(canvas, 0.012f, 0.004f, 0x00FFFFFF,
+                        scaleAlpha(0x66FFFFFF, intensity), scaleAlpha(0x33FFFFFF, intensity));
+                band(canvas, 0.085f, 0.03f, scaleAlpha(0x33000000 | acc, intensity),
+                        scaleAlpha(0x80000000 | rng, intensity), scaleAlpha(0x66000000 | acc, intensity));
+                band(canvas, 0.077f, 0.003f, 0x00FFFFFF,
+                        scaleAlpha(0x55000000 | rng, intensity), scaleAlpha(0x44000000 | rng, intensity));
+            }
 
-        paint.setStyle(Paint.Style.FILL);
-        paint.setShader(new LinearGradient(0, 0, w, 0,
-                new int[]{0xF0000000 | bgRgb, 0xB8000000 | bgRgb, 0x14000000 | bgRgb, 0x00000000 | bgRgb},
-                new float[]{0f, 0.40f, 0.78f, 1f}, Shader.TileMode.CLAMP));
-        canvas.drawRect(0, 0, w, h, paint);
-        paint.setShader(null);
-
-        for (int i = 0; i < HEARTS.length; i++) {
-            float[] hs = HEARTS[i];
-            paint.setColor(i % 2 == 0 ? palette.accent : palette.ring);
-            paint.setAlpha(Math.round(hs[3] * 255));
-            float sz = hs[2] * h;
-            canvas.save();
-            canvas.translate(hs[0] * w, hs[1] * h);
-            canvas.scale(sz, sz);
-            canvas.drawPath(heartPath, paint);
-            canvas.restore();
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new LinearGradient(0, 0, w, 0,
+                    new int[]{0xF0000000 | bgRgb, 0xB8000000 | bgRgb, 0x14000000 | bgRgb, 0x00000000 | bgRgb},
+                    new float[]{0f, 0.40f, 0.78f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setShader(null);
         }
 
-        if (watermarkText.isEmpty()) return;
+        if (palette.showHearts) {
+            paint.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < HEARTS.length; i++) {
+                float[] hs = HEARTS[i];
+                paint.setColor(i % 2 == 0 ? palette.accent : palette.ring);
+                paint.setAlpha(Math.round(hs[3] * 255));
+                float sz = hs[2] * h;
+                canvas.save();
+                canvas.translate(hs[0] * w, hs[1] * h);
+                canvas.scale(sz, sz);
+                canvas.drawPath(heartPath, paint);
+                canvas.restore();
+            }
+        }
+
+        if (watermarkText.isEmpty() || palette.watermarkAlpha <= 0f) return;
         float wmY = 0.87f * h;
         float wmX = 0.87f * w;
         markPaint.setTextSize(0.068f * h);
         markPaint.setColor(palette.ring);
-        markPaint.setAlpha(24);
+        markPaint.setAlpha(Math.max(1, Math.min(110, Math.round(palette.watermarkAlpha * 255))));
         Paint.FontMetrics fm = markPaint.getFontMetrics();
         float base = wmY - (fm.ascent + fm.descent) / 2f;
 

@@ -1,6 +1,12 @@
 package app.mibox.launcher.domain;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.IOException;
 import java.util.List;
+
+import app.mibox.launcher.theme.ThemeTokens;
 
 /**
  * Hexagonal port abstracting Android platform operations so REST and MCP layers stay 100% JVM-testable.
@@ -50,6 +56,32 @@ public interface LauncherController {
     TelemetryStatus getTelemetryStatus();
 
     TelemetryStatus pushTelemetryNow();
+
+    UpdateStatus getUpdateStatus();
+
+    UpdateStatus checkForUpdate();
+
+    ActionResult installUpdate(boolean force);
+
+    JSONObject getManagedAppUpdates() throws JSONException;
+
+    JSONObject checkManagedAppUpdates(String packageName) throws JSONException;
+
+    ActionResult installManagedAppUpdate(String packageName, boolean force);
+
+    JSONObject getThemesCatalog() throws JSONException;
+
+    JSONObject getCurrentTheme() throws JSONException;
+
+    JSONObject getThemeSchema() throws JSONException;
+
+    ThemeTokens getTheme(String id);
+
+    ThemeTokens saveCustomTheme(String id, JSONObject definition, boolean activate) throws IOException;
+
+    boolean deleteCustomTheme(String id) throws IOException;
+
+    int reloadThemes();
 
     String getActiveScreen();
 

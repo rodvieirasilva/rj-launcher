@@ -1,0 +1,36 @@
+{
+  "id": "nord-frost",
+  "name": "Nord Frost",
+  "description": "Polar night blue-grey with Arctic frost cyan focus rings",
+  "extends": "navy",
+  "colors": {
+    "bg": "#1D222C",
+    "bgMid": "#242A36",
+    "bgDeep": "#2E3440",
+    "surface": "#272D39",
+    "raised": "#323A49",
+    "ink": "#ECEFF4",
+    "inkDim": "#D8DEE9",
+    "muted": "#8F9BB3",
+    "accent": "#81A1C1",
+    "ring": "#88C0D0",
+    "onText": "#ECEFF4",
+    "railStart": "#EB191E27",
+    "railEnd": "#99191E27",
+    "brandStart": "#8FBCBB",
+    "brandEnd": "#5E81AC"
+  },
+  "layout": {
+    "cardRadiusDp": 12,
+    "heroRadiusDp": 16,
+    "panelRadiusDp": 18,
+    "focusScale": 1.06,
+    "cardColumns": 6
+  },
+  "backdrop": {
+    "style": "minimal",
+    "showHearts": false,
+    "ribbonIntensity": 0.85,
+    "watermarkAlpha": 0.08
+  }
+}
