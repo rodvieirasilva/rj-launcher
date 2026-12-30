@@ -5,14 +5,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -21,9 +16,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import app.mibox.launcher.core.AppLogger;
 
 /**
- * Pure-JVM extensible theme registry managing curated built-in themes, custom JSON folder themes
- * (with {@code extends} inheritance), atomic CRUD, and live hot-reload broadcasts.
- * File/asset operations delegate to {@link ThemeAssetStore}; AI schema generation delegates to {@link ThemeSchemaBuilder}.
+ * Pure-JVM extensible theme registry managing built-in & custom folder themes and hot-reload listeners.
+ * Disk loading lives in {@link ThemeDiskLoader}; file/asset operations in {@link ThemeAssetStore};
+ * AI schema generation in {@link ThemeSchemaBuilder}.
  */
 public final class ThemeRegistry {
 
@@ -31,7 +26,6 @@ public final class ThemeRegistry {
         void onThemesReloaded();
     }
 
-    /** Immutable downloaded file payload from the device themes/ folder. */
     public static final class AssetFile {
         public final String path;
         public final String contentType;
@@ -46,7 +40,6 @@ public final class ThemeRegistry {
         }
     }
 
-    /** Metadata returned after saving a file into the device themes/ folder. */
     public static final class AssetSaveResult {
         public final File file;
         public final String path;
@@ -64,8 +57,6 @@ public final class ThemeRegistry {
     }
 
     private static final String TAG = "ThemeRegistry";
-    private static final int MAX_THEME_FILE_BYTES = 64 * 1024;
-    private static final int MAX_FOLDER_THEMES = 64;
     public static final int MAX_ASSET_UPLOAD_BYTES = ThemeAssetStore.MAX_ASSET_UPLOAD_BYTES;
     public static final int MAX_PLUGIN_UPLOAD_BYTES = ThemeAssetStore.MAX_PLUGIN_UPLOAD_BYTES;
 
@@ -84,7 +75,7 @@ public final class ThemeRegistry {
         }
         this.themeDirs = Collections.unmodifiableList(cleaned);
         this.assetStore = new ThemeAssetStore(this.themeDirs);
-        ensureDirectoriesAndSample();
+        ThemeDiskLoader.ensureSampleFile(this.themeDirs);
         reloadFromDisk();
     }
 
@@ -101,7 +92,6 @@ public final class ThemeRegistry {
     }
 
     public List<String> getLastLoadErrors() { return lastLoadErrors; }
-
     public void addListener(Listener listener) { if (listener != null) listeners.add(listener); }
     public void removeListener(Listener listener) { listeners.remove(listener); }
     public List<ThemeTokens> listThemes() { return new ArrayList<>(themes.values()); }
@@ -134,60 +124,12 @@ public final class ThemeRegistry {
     }
 
     public synchronized int reloadFromDisk() {
-        Map<String, ThemeTokens> next = new LinkedHashMap<>(BuiltInThemes.all());
-        List<String> errors = new ArrayList<>();
-        Map<String, JSONObject> pendingFiles = new LinkedHashMap<>();
-
-        for (File dir : themeDirs) {
-            if (!dir.exists() || !dir.isDirectory()) continue;
-            File[] files = dir.listFiles((d, name) -> name.toLowerCase(Locale.US).endsWith(".json"));
-            if (files == null) continue;
-            Arrays.sort(files, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
-            for (File f : files) {
-                if (pendingFiles.size() >= MAX_FOLDER_THEMES) break;
-                String baseName = stripExtension(f.getName()).toLowerCase(Locale.US);
-                if (!ThemeTokens.isValidId(baseName)) {
-                    errors.add("Skipped invalid filename: " + f.getName());
-                    continue;
-                }
-                try {
-                    JSONObject obj = new JSONObject(readSmallFile(f));
-                    String id = obj.optString("id", baseName).trim().toLowerCase(Locale.US);
-                    if (!ThemeTokens.isValidId(id)) {
-                        errors.add("Skipped " + f.getName() + ": invalid id " + id);
-                        continue;
-                    }
-                    pendingFiles.put(id, obj);
-                } catch (Exception e) {
-                    errors.add("Failed to parse " + f.getName() + ": " + e.getMessage());
-                }
-            }
-        }
-
-        for (int pass = 0; pass < 2; pass++) {
-            for (Map.Entry<String, JSONObject> entry : pendingFiles.entrySet()) {
-                String id = entry.getKey();
-                JSONObject obj = entry.getValue();
-                String ext = obj.optString("extends", BuiltInThemes.NAVY.id).trim().toLowerCase(Locale.US);
-                ThemeTokens parent = next.get(ext);
-                if (parent == null) {
-                    if (pass == 0) continue;
-                    parent = BuiltInThemes.NAVY;
-                }
-                try {
-                    ThemeTokens parsed = ThemeTokens.fromJson(id, obj, parent, ThemeTokens.SOURCE_FOLDER);
-                    next.put(parsed.id, parsed);
-                } catch (Exception e) {
-                    errors.add("Theme " + id + ": " + e.getMessage());
-                }
-            }
-        }
-
-        this.themes = Collections.unmodifiableMap(next);
-        this.lastLoadErrors = Collections.unmodifiableList(errors);
-        AppLogger.info(TAG, "Loaded themes total=" + next.size() + " custom=" + pendingFiles.size());
+        ThemeDiskLoader.LoadResult res = ThemeDiskLoader.loadAll(themeDirs);
+        this.themes = res.themes;
+        this.lastLoadErrors = res.errors;
+        AppLogger.info(TAG, "Loaded themes total=" + res.themes.size() + " custom=" + res.customCount);
         notifyListeners();
-        return pendingFiles.size();
+        return res.customCount;
     }
 
     public synchronized ThemeTokens saveCustomTheme(String idParam, JSONObject json) throws IOException {
@@ -203,10 +145,10 @@ public final class ThemeRegistry {
         if (parent == null) parent = BuiltInThemes.NAVY;
         ThemeTokens validated = ThemeTokens.fromJson(id, json, parent, ThemeTokens.SOURCE_FOLDER);
 
-        File targetDir = primaryWritableDir();
+        File targetDir = ThemeDiskLoader.primaryWritableDir(themeDirs);
         if (targetDir == null) throw new IOException("No writable themes directory available");
         try {
-            writeAtomicFile(new File(targetDir, id + ".json"), validated.toJson().toString(2) + "\n");
+            ThemeDiskLoader.writeAtomicFile(new File(targetDir, id + ".json"), validated.toJson().toString(2) + "\n");
         } catch (JSONException e) {
             throw new IOException("Failed to serialize theme JSON", e);
         }
@@ -236,8 +178,6 @@ public final class ThemeRegistry {
         return true;
     }
 
-    // --- Asset & file delegates (backed by ThemeAssetStore) ---
-
     public static boolean isValidMediaPath(String relPath) { return ThemeAssetStore.isValidMediaPath(relPath); }
     public static boolean isValidPluginPath(String relPath) { return ThemeAssetStore.isValidPluginPath(relPath); }
     public File resolveAssetFile(String relPath) { return assetStore.resolveAssetFile(relPath); }
@@ -248,18 +188,14 @@ public final class ThemeRegistry {
         return assetStore.listFolderJson(relDir, getThemeDirPaths(), allowLocalDexPlugins);
     }
 
-    public AssetFile readThemeFile(String relPath) throws IOException {
-        return assetStore.readThemeFile(relPath);
-    }
+    public AssetFile readThemeFile(String relPath) throws IOException { return assetStore.readThemeFile(relPath); }
 
     public synchronized AssetSaveResult saveThemeFile(String relPath, byte[] bytes, boolean allowLocalDexPlugins)
             throws IOException {
-        AssetSaveResult result = assetStore.saveThemeFile(primaryWritableDir(), relPath, bytes, allowLocalDexPlugins);
-        if (ThemeAssetStore.isValidThemeJsonPath(result.path)) {
-            reloadFromDisk();
-        } else {
-            notifyListeners();
-        }
+        AssetSaveResult result = assetStore.saveThemeFile(
+                ThemeDiskLoader.primaryWritableDir(themeDirs), relPath, bytes, allowLocalDexPlugins);
+        if (ThemeAssetStore.isValidThemeJsonPath(result.path)) reloadFromDisk();
+        else notifyListeners();
         return result;
     }
 
@@ -286,8 +222,6 @@ public final class ThemeRegistry {
         return deleteThemeFile(relPath);
     }
 
-    // --- Catalog & AI Schema delegates ---
-
     public JSONObject toCatalogJson(String activeThemeId, JSONObject activeOverrides) throws JSONException {
         JSONObject o = new JSONObject();
         o.put("activeTheme", activeThemeId != null ? activeThemeId : BuiltInThemes.NAVY.id);
@@ -304,13 +238,12 @@ public final class ThemeRegistry {
 
     public JSONObject toCurrentThemeJson(String activeThemeId, JSONObject activeOverrides) throws JSONException {
         String id = activeThemeId != null && !activeThemeId.isEmpty() ? activeThemeId : BuiltInThemes.NAVY.id;
-        JSONObject o = new JSONObject();
-        o.put("activeTheme", id);
-        o.put("overrides", activeOverrides != null ? activeOverrides : new JSONObject());
-        o.put("resolved", resolve(id, activeOverrides).toJson());
-        o.put("availableThemeIds", new JSONArray(new ArrayList<>(themes.keySet())));
-        o.put("themeDirs", new JSONArray(getThemeDirPaths()));
-        return o;
+        return new JSONObject()
+                .put("activeTheme", id)
+                .put("overrides", activeOverrides != null ? activeOverrides : new JSONObject())
+                .put("resolved", resolve(id, activeOverrides).toJson())
+                .put("availableThemeIds", new JSONArray(new ArrayList<>(themes.keySet())))
+                .put("themeDirs", new JSONArray(getThemeDirPaths()));
     }
 
     public JSONObject toAiThemeSchemaJson(String activeThemeId, JSONObject activeOverrides) throws JSONException {
@@ -324,73 +257,12 @@ public final class ThemeRegistry {
         return ThemeSchemaBuilder.mergeOverrides(existing, delta);
     }
 
-    private File primaryWritableDir() {
-        for (int i = themeDirs.size() - 1; i >= 0; i--) {
-            File d = themeDirs.get(i);
-            if ((d.exists() || d.mkdirs()) && d.canWrite()) return d;
-        }
-        return null;
-    }
-
-    private void ensureDirectoriesAndSample() {
-        File writable = primaryWritableDir();
-        if (writable == null) return;
-        File sample = new File(writable, "sample-theme.json.example");
-        if (sample.exists()) return;
-        String content = "{\n"
-                + "  \"id\": \"sunset-glow\",\n"
-                + "  \"name\": \"Sunset Glow\",\n"
-                + "  \"extends\": \"navy\",\n"
-                + "  \"colors\": { \"bg\": \"#1A0B14\", \"accent\": \"#FF7A59\", \"ring\": \"#FFD166\" },\n"
-                + "  \"backdrop\": { \"style\": \"aurora\", \"showHearts\": false }\n"
-                + "}\n";
-        try {
-            writeAtomicFile(sample, content);
-        } catch (IOException ignored) {
-            // best effort
-        }
-    }
-
     private void notifyListeners() {
         for (Listener l : listeners) {
             try {
                 l.onThemesReloaded();
             } catch (RuntimeException e) {
                 AppLogger.error(TAG, "Theme listener threw", e);
-            }
-        }
-    }
-
-    private static String stripExtension(String name) {
-        int dot = name.lastIndexOf('.');
-        return dot > 0 ? name.substring(0, dot) : name;
-    }
-
-    private static String readSmallFile(File f) throws IOException {
-        if (f.length() > MAX_THEME_FILE_BYTES) {
-            throw new IOException("Theme file exceeds " + MAX_THEME_FILE_BYTES + " bytes");
-        }
-        try (FileInputStream fis = new FileInputStream(f)) {
-            byte[] buf = new byte[(int) f.length()];
-            int read = 0;
-            while (read < buf.length) {
-                int n = fis.read(buf, read, buf.length - read);
-                if (n < 0) break;
-                read += n;
-            }
-            return new String(buf, 0, read, StandardCharsets.UTF_8);
-        }
-    }
-
-    private static void writeAtomicFile(File target, String content) throws IOException {
-        File tmp = new File(target.getParentFile(), target.getName() + ".tmp");
-        try (FileOutputStream fos = new FileOutputStream(tmp)) {
-            fos.write(content.getBytes(StandardCharsets.UTF_8));
-            fos.getFD().sync();
-        }
-        if (!tmp.renameTo(target)) {
-            if (!(target.exists() && target.delete() && tmp.renameTo(target))) {
-                throw new IOException("Atomic rename failed for " + target.getName());
             }
         }
     }

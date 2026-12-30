@@ -93,7 +93,7 @@ final class LauncherConfigCodec {
 
     static LauncherConfig fromStorageJson(JSONObject o, LauncherConfig defaults) {
         if (o == null) return defaults;
-        LauncherConfig.Builder b = defaults.toBuilder();
+        LauncherConfigBuilder b = defaults.toBuilder();
         if (o.has("apiEnabled")) b.apiEnabled(o.optBoolean("apiEnabled", defaults.apiEnabled));
         if (o.has("apiPort")) b.apiPort(o.optInt("apiPort", defaults.apiPort));
         if (o.has("apiToken")) b.apiToken(o.optString("apiToken", defaults.apiToken));

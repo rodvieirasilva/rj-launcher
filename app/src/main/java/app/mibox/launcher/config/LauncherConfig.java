@@ -13,7 +13,8 @@ import app.mibox.launcher.theme.ThemeTokens;
 
 /**
  * Immutable runtime configuration for RJ Super Launcher:
- * embedded LAN API/MCP server, OpenObserve OTLP hostmetrics reporter, and UI/shelf preferences.
+ * embedded LAN API/MCP server, OpenObserve OTLP hostmetrics reporter, updater, file limits, and UI preferences.
+ * Builder lives in {@link LauncherConfigBuilder}; JSON codec lives in {@link LauncherConfigCodec}.
  */
 public final class LauncherConfig {
 
@@ -22,14 +23,12 @@ public final class LauncherConfig {
     public static final String THEME_AURORA = "aurora";
     public static final List<String> VALID_THEMES = Collections.unmodifiableList(
             Arrays.asList(THEME_NAVY, THEME_MIDNIGHT, THEME_AURORA));
-
     public static final List<String> DEFAULT_PINS = Collections.unmodifiableList(
             Arrays.asList("com.stremio.one", "org.smarttube.stable", "app.tiviate"));
 
     public static final String DEFAULT_UPDATE_REPO = "rodvieirasilva/rj-launcher";
     public static final String DEFAULT_UPDATE_API_BASE_URL = "https://api.github.com";
 
-    // Operational defaults (all configurable and live-reloaded via API/MCP)
     public static final int DEFAULT_HTTP_SOCKET_TIMEOUT_MS = 10000;
     public static final int DEFAULT_HTTP_WORKER_THREADS = 4;
     public static final int DEFAULT_HTTP_MAX_QUEUE = 16;
@@ -56,68 +55,35 @@ public final class LauncherConfig {
     public static final int DEFAULT_MEDIA_MAX_WIDTH = 1920;
     public static final int DEFAULT_MEDIA_MAX_HEIGHT = 1080;
 
-    public final int apiPort;
+    public final int apiPort, httpSocketTimeoutMs, httpWorkerThreads, httpMaxQueue, httpMaxBodyBytes;
     public final String apiToken;
     public final boolean apiEnabled;
-    public final int httpSocketTimeoutMs;
-    public final int httpWorkerThreads;
-    public final int httpMaxQueue;
-    public final int httpMaxBodyBytes;
 
     public final boolean otlpEnabled;
-    public final String otlpEndpoint;
-    public final String otlpHostHeader;
-    public final String otlpUser;
-    public final String otlpPassword;
-    public final String hostName;
-    public final String environment;
-    public final int otlpIntervalSec;
-    public final int otlpConnectTimeoutMs;
-    public final int otlpReadTimeoutMs;
-    public final int otlpMaxBackoffSec;
+    public final String otlpEndpoint, otlpHostHeader, otlpUser, otlpPassword, hostName, environment;
+    public final int otlpIntervalSec, otlpConnectTimeoutMs, otlpReadTimeoutMs, otlpMaxBackoffSec;
 
-    public final boolean autoUpdateEnabled;
-    public final boolean autoUpdateAutoInstall;
-    public final String autoUpdateRepo;
-    public final int autoUpdateCheckIntervalHours;
-    public final String updateApiBaseUrl;
-    public final int updateConnectTimeoutMs;
-    public final int updateReadTimeoutMs;
-    public final int updateMaxRedirects;
+    public final boolean autoUpdateEnabled, autoUpdateAutoInstall;
+    public final String autoUpdateRepo, updateApiBaseUrl;
+    public final int autoUpdateCheckIntervalHours, updateConnectTimeoutMs, updateReadTimeoutMs, updateMaxRedirects;
 
     public final long apkMaxBytes;
-    public final int apkConnectTimeoutMs;
-    public final int apkReadTimeoutMs;
-    public final int apkMaxRedirects;
+    public final int apkConnectTimeoutMs, apkReadTimeoutMs, apkMaxRedirects;
 
-    public final int maxAssetUploadBytes;
-    public final int maxPluginUploadBytes;
-    public final int maxApps;
-    public final int maxPins;
-    public final int maxHidden;
-    public final int mediaMaxWidth;
-    public final int mediaMaxHeight;
+    public final int maxAssetUploadBytes, maxPluginUploadBytes, maxApps, maxPins, maxHidden;
+    public final int mediaMaxWidth, mediaMaxHeight;
 
-    public final String theme;
-    public final String themeOverridesJson;
-    public final boolean allowLocalDexPlugins;
-    public final boolean splashEnabled;
+    public final String theme, themeOverridesJson, splashTitle, splashSubtitle;
+    public final String headerTitle, appsTitle, settingsTitle, watermarkText, logLevel;
+    public final boolean allowLocalDexPlugins, splashEnabled, showClock;
     public final int splashDurationMs;
-    public final String splashTitle;
-    public final String splashSubtitle;
-    public final boolean showClock;
-    public final String headerTitle;
-    public final String appsTitle;
-    public final String settingsTitle;
-    public final String watermarkText;
     public final float shelfScale;
-    public final String logLevel;
 
     public final List<String> pinnedPackages;
     public final List<String> hiddenPackages;
     public final List<ManagedAppSpec> managedApps;
 
-    private LauncherConfig(Builder b) {
+    LauncherConfig(LauncherConfigBuilder b) {
         this.apiPort = clamp(b.apiPort, 1024, 65535);
         this.apiToken = nonNull(b.apiToken);
         this.apiEnabled = b.apiEnabled;
@@ -183,25 +149,11 @@ public final class LauncherConfig {
         this.managedApps = Collections.unmodifiableList(new ArrayList<>(b.managedApps));
     }
 
-    public static Builder builder() {
-        return new Builder();
-    }
-
-    public Builder toBuilder() {
-        return new Builder(this);
-    }
-
-    public boolean hasApiAuth() {
-        return !apiToken.isEmpty();
-    }
-
-    public boolean hasOtlpCredentials() {
-        return !otlpUser.isEmpty() && !otlpPassword.isEmpty();
-    }
-
-    public boolean canPushOtlp() {
-        return otlpEnabled && !otlpEndpoint.isEmpty();
-    }
+    public static LauncherConfigBuilder builder() { return new LauncherConfigBuilder(); }
+    public LauncherConfigBuilder toBuilder() { return new LauncherConfigBuilder(this); }
+    public boolean hasApiAuth() { return !apiToken.isEmpty(); }
+    public boolean hasOtlpCredentials() { return !otlpUser.isEmpty() && !otlpPassword.isEmpty(); }
+    public boolean canPushOtlp() { return otlpEnabled && !otlpEndpoint.isEmpty(); }
 
     public JSONObject parsedThemeOverrides() {
         if (themeOverridesJson.isEmpty()) return new JSONObject();
@@ -212,219 +164,13 @@ public final class LauncherConfig {
         }
     }
 
-    /** Public/redacted view safe to expose over REST API and MCP (never contains passwords or tokens). */
-    public JSONObject toPublicJson() throws JSONException {
-        return LauncherConfigCodec.toPublicJson(this);
-    }
-
-    /** Full serialization for local app-private persistence only. */
-    public JSONObject toStorageJson() throws JSONException {
-        return LauncherConfigCodec.toStorageJson(this);
-    }
-
+    public JSONObject toPublicJson() throws JSONException { return LauncherConfigCodec.toPublicJson(this); }
+    public JSONObject toStorageJson() throws JSONException { return LauncherConfigCodec.toStorageJson(this); }
     public static LauncherConfig fromStorageJson(JSONObject o, LauncherConfig defaults) {
         return LauncherConfigCodec.fromStorageJson(o, defaults);
     }
 
-    private static int clamp(int value, int min, int max) {
-        return Math.max(min, Math.min(max, value));
-    }
-
-    private static long clampLong(long value, long min, long max) {
-        return Math.max(min, Math.min(max, value));
-    }
-
-    private static String nonNull(String s) {
-        return s == null ? "" : s.trim();
-    }
-
-    public static final class Builder {
-        private int apiPort = 8788;
-        private String apiToken = "";
-        private boolean apiEnabled = true;
-        private int httpSocketTimeoutMs = DEFAULT_HTTP_SOCKET_TIMEOUT_MS;
-        private int httpWorkerThreads = DEFAULT_HTTP_WORKER_THREADS;
-        private int httpMaxQueue = DEFAULT_HTTP_MAX_QUEUE;
-        private int httpMaxBodyBytes = DEFAULT_HTTP_MAX_BODY_BYTES;
-
-        private boolean otlpEnabled = true;
-        private String otlpEndpoint = "";
-        private String otlpHostHeader = "observe.home.arpa";
-        private String otlpUser = "";
-        private String otlpPassword = "";
-        private String hostName = "mibox4";
-        private String environment = "homelab";
-        private int otlpIntervalSec = 60;
-        private int otlpConnectTimeoutMs = DEFAULT_OTLP_CONNECT_TIMEOUT_MS;
-        private int otlpReadTimeoutMs = DEFAULT_OTLP_READ_TIMEOUT_MS;
-        private int otlpMaxBackoffSec = DEFAULT_OTLP_MAX_BACKOFF_SEC;
-
-        private boolean autoUpdateEnabled = true;
-        private boolean autoUpdateAutoInstall = false;
-        private String autoUpdateRepo = DEFAULT_UPDATE_REPO;
-        private int autoUpdateCheckIntervalHours = 6;
-        private String updateApiBaseUrl = DEFAULT_UPDATE_API_BASE_URL;
-        private int updateConnectTimeoutMs = DEFAULT_UPDATE_CONNECT_TIMEOUT_MS;
-        private int updateReadTimeoutMs = DEFAULT_UPDATE_READ_TIMEOUT_MS;
-        private int updateMaxRedirects = DEFAULT_UPDATE_MAX_REDIRECTS;
-
-        private long apkMaxBytes = DEFAULT_APK_MAX_BYTES;
-        private int apkConnectTimeoutMs = DEFAULT_APK_CONNECT_TIMEOUT_MS;
-        private int apkReadTimeoutMs = DEFAULT_APK_READ_TIMEOUT_MS;
-        private int apkMaxRedirects = DEFAULT_APK_MAX_REDIRECTS;
-
-        private int maxAssetUploadBytes = DEFAULT_MAX_ASSET_UPLOAD_BYTES;
-        private int maxPluginUploadBytes = DEFAULT_MAX_PLUGIN_UPLOAD_BYTES;
-        private int maxApps = DEFAULT_MAX_APPS;
-        private int maxPins = DEFAULT_MAX_PINS;
-        private int maxHidden = DEFAULT_MAX_HIDDEN;
-        private int mediaMaxWidth = DEFAULT_MEDIA_MAX_WIDTH;
-        private int mediaMaxHeight = DEFAULT_MEDIA_MAX_HEIGHT;
-
-        private String theme = THEME_NAVY;
-        private String themeOverridesJson = "";
-        private boolean allowLocalDexPlugins = false;
-        private boolean splashEnabled = true;
-        private int splashDurationMs = 10000;
-        private String splashTitle = "";
-        private String splashSubtitle = "";
-        private boolean showClock = true;
-        private String headerTitle = "";
-        private String appsTitle = "";
-        private String settingsTitle = "";
-        private String watermarkText = "";
-        private float shelfScale = 1.0f;
-        private String logLevel = "info";
-
-        private List<String> pinnedPackages = new ArrayList<>(DEFAULT_PINS);
-        private List<String> hiddenPackages = new ArrayList<>();
-        private List<ManagedAppSpec> managedApps = new ArrayList<>();
-
-        public Builder() {}
-
-        private Builder(LauncherConfig src) {
-            this.apiPort = src.apiPort;
-            this.apiToken = src.apiToken;
-            this.apiEnabled = src.apiEnabled;
-            this.httpSocketTimeoutMs = src.httpSocketTimeoutMs;
-            this.httpWorkerThreads = src.httpWorkerThreads;
-            this.httpMaxQueue = src.httpMaxQueue;
-            this.httpMaxBodyBytes = src.httpMaxBodyBytes;
-            this.otlpEnabled = src.otlpEnabled;
-            this.otlpEndpoint = src.otlpEndpoint;
-            this.otlpHostHeader = src.otlpHostHeader;
-            this.otlpUser = src.otlpUser;
-            this.otlpPassword = src.otlpPassword;
-            this.hostName = src.hostName;
-            this.environment = src.environment;
-            this.otlpIntervalSec = src.otlpIntervalSec;
-            this.otlpConnectTimeoutMs = src.otlpConnectTimeoutMs;
-            this.otlpReadTimeoutMs = src.otlpReadTimeoutMs;
-            this.otlpMaxBackoffSec = src.otlpMaxBackoffSec;
-            this.autoUpdateEnabled = src.autoUpdateEnabled;
-            this.autoUpdateAutoInstall = src.autoUpdateAutoInstall;
-            this.autoUpdateRepo = src.autoUpdateRepo;
-            this.autoUpdateCheckIntervalHours = src.autoUpdateCheckIntervalHours;
-            this.updateApiBaseUrl = src.updateApiBaseUrl;
-            this.updateConnectTimeoutMs = src.updateConnectTimeoutMs;
-            this.updateReadTimeoutMs = src.updateReadTimeoutMs;
-            this.updateMaxRedirects = src.updateMaxRedirects;
-            this.apkMaxBytes = src.apkMaxBytes;
-            this.apkConnectTimeoutMs = src.apkConnectTimeoutMs;
-            this.apkReadTimeoutMs = src.apkReadTimeoutMs;
-            this.apkMaxRedirects = src.apkMaxRedirects;
-            this.maxAssetUploadBytes = src.maxAssetUploadBytes;
-            this.maxPluginUploadBytes = src.maxPluginUploadBytes;
-            this.maxApps = src.maxApps;
-            this.maxPins = src.maxPins;
-            this.maxHidden = src.maxHidden;
-            this.mediaMaxWidth = src.mediaMaxWidth;
-            this.mediaMaxHeight = src.mediaMaxHeight;
-            this.theme = src.theme;
-            this.themeOverridesJson = src.themeOverridesJson;
-            this.allowLocalDexPlugins = src.allowLocalDexPlugins;
-            this.splashEnabled = src.splashEnabled;
-            this.splashDurationMs = src.splashDurationMs;
-            this.splashTitle = src.splashTitle;
-            this.splashSubtitle = src.splashSubtitle;
-            this.showClock = src.showClock;
-            this.headerTitle = src.headerTitle;
-            this.appsTitle = src.appsTitle;
-            this.settingsTitle = src.settingsTitle;
-            this.watermarkText = src.watermarkText;
-            this.shelfScale = src.shelfScale;
-            this.logLevel = src.logLevel;
-            this.pinnedPackages = new ArrayList<>(src.pinnedPackages);
-            this.hiddenPackages = new ArrayList<>(src.hiddenPackages);
-            this.managedApps = new ArrayList<>(src.managedApps);
-        }
-
-        public Builder apiPort(int v) { this.apiPort = v; return this; }
-        public Builder apiToken(String v) { this.apiToken = v; return this; }
-        public Builder apiEnabled(boolean v) { this.apiEnabled = v; return this; }
-        public Builder httpSocketTimeoutMs(int v) { this.httpSocketTimeoutMs = v; return this; }
-        public Builder httpWorkerThreads(int v) { this.httpWorkerThreads = v; return this; }
-        public Builder httpMaxQueue(int v) { this.httpMaxQueue = v; return this; }
-        public Builder httpMaxBodyBytes(int v) { this.httpMaxBodyBytes = v; return this; }
-        public Builder otlpEnabled(boolean v) { this.otlpEnabled = v; return this; }
-        public Builder otlpEndpoint(String v) { this.otlpEndpoint = v; return this; }
-        public Builder otlpHostHeader(String v) { this.otlpHostHeader = v; return this; }
-        public Builder otlpUser(String v) { this.otlpUser = v; return this; }
-        public Builder otlpPassword(String v) { this.otlpPassword = v; return this; }
-        public Builder hostName(String v) { this.hostName = v; return this; }
-        public Builder environment(String v) { this.environment = v; return this; }
-        public Builder otlpIntervalSec(int v) { this.otlpIntervalSec = v; return this; }
-        public Builder otlpConnectTimeoutMs(int v) { this.otlpConnectTimeoutMs = v; return this; }
-        public Builder otlpReadTimeoutMs(int v) { this.otlpReadTimeoutMs = v; return this; }
-        public Builder otlpMaxBackoffSec(int v) { this.otlpMaxBackoffSec = v; return this; }
-        public Builder autoUpdateEnabled(boolean v) { this.autoUpdateEnabled = v; return this; }
-        public Builder autoUpdateAutoInstall(boolean v) { this.autoUpdateAutoInstall = v; return this; }
-        public Builder autoUpdateRepo(String v) { this.autoUpdateRepo = v; return this; }
-        public Builder autoUpdateCheckIntervalHours(int v) { this.autoUpdateCheckIntervalHours = v; return this; }
-        public Builder updateApiBaseUrl(String v) { this.updateApiBaseUrl = v; return this; }
-        public Builder updateConnectTimeoutMs(int v) { this.updateConnectTimeoutMs = v; return this; }
-        public Builder updateReadTimeoutMs(int v) { this.updateReadTimeoutMs = v; return this; }
-        public Builder updateMaxRedirects(int v) { this.updateMaxRedirects = v; return this; }
-        public Builder apkMaxBytes(long v) { this.apkMaxBytes = v; return this; }
-        public Builder apkConnectTimeoutMs(int v) { this.apkConnectTimeoutMs = v; return this; }
-        public Builder apkReadTimeoutMs(int v) { this.apkReadTimeoutMs = v; return this; }
-        public Builder apkMaxRedirects(int v) { this.apkMaxRedirects = v; return this; }
-        public Builder maxAssetUploadBytes(int v) { this.maxAssetUploadBytes = v; return this; }
-        public Builder maxPluginUploadBytes(int v) { this.maxPluginUploadBytes = v; return this; }
-        public Builder maxApps(int v) { this.maxApps = v; return this; }
-        public Builder maxPins(int v) { this.maxPins = v; return this; }
-        public Builder maxHidden(int v) { this.maxHidden = v; return this; }
-        public Builder mediaMaxWidth(int v) { this.mediaMaxWidth = v; return this; }
-        public Builder mediaMaxHeight(int v) { this.mediaMaxHeight = v; return this; }
-        public Builder theme(String v) { this.theme = v; return this; }
-        public Builder themeOverridesJson(String v) { this.themeOverridesJson = v; return this; }
-        public Builder allowLocalDexPlugins(boolean v) { this.allowLocalDexPlugins = v; return this; }
-        public Builder splashEnabled(boolean v) { this.splashEnabled = v; return this; }
-        public Builder splashDurationMs(int v) { this.splashDurationMs = v; return this; }
-        public Builder splashTitle(String v) { this.splashTitle = v; return this; }
-        public Builder splashSubtitle(String v) { this.splashSubtitle = v; return this; }
-        public Builder showClock(boolean v) { this.showClock = v; return this; }
-        public Builder headerTitle(String v) { this.headerTitle = v; return this; }
-        public Builder appsTitle(String v) { this.appsTitle = v; return this; }
-        public Builder settingsTitle(String v) { this.settingsTitle = v; return this; }
-        public Builder watermarkText(String v) { this.watermarkText = v; return this; }
-        public Builder shelfScale(float v) { this.shelfScale = v; return this; }
-        public Builder logLevel(String v) { this.logLevel = v; return this; }
-        public Builder pinnedPackages(List<String> v) {
-            this.pinnedPackages = v != null ? new ArrayList<>(v) : new ArrayList<String>();
-            return this;
-        }
-        public Builder hiddenPackages(List<String> v) {
-            this.hiddenPackages = v != null ? new ArrayList<>(v) : new ArrayList<String>();
-            return this;
-        }
-        public Builder managedApps(List<ManagedAppSpec> v) {
-            this.managedApps = v != null ? new ArrayList<>(v) : new ArrayList<ManagedAppSpec>();
-            return this;
-        }
-
-        public LauncherConfig build() {
-            return new LauncherConfig(this);
-        }
-    }
+    private static int clamp(int value, int min, int max) { return Math.max(min, Math.min(max, value)); }
+    private static long clampLong(long value, long min, long max) { return Math.max(min, Math.min(max, value)); }
+    private static String nonNull(String s) { return s == null ? "" : s.trim(); }
 }

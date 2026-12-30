@@ -71,7 +71,7 @@ public final class Pins {
                 new String[]{});
     }
 
-    static AppEntry match(Pin pin, List<AppEntry> all) {
+    public static AppEntry match(Pin pin, List<AppEntry> all) {
         for (String p : pin.packages) {
             for (AppEntry e : all) {
                 if (e.pkg.equals(p)) return e;
