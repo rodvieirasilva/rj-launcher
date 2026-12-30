@@ -1,5 +1,6 @@
 package app.mibox.launcher.server;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -20,6 +21,7 @@ public final class HttpRequest {
     public final Map<String, String> query;
     public final Map<String, String> headers;
     public final String body;
+    public final byte[] rawBody;
     public final String requestId;
 
     public HttpRequest(
@@ -36,6 +38,32 @@ public final class HttpRequest {
             Map<String, String> query,
             Map<String, String> headers,
             String body) {
+        this(method, rawPath, query, headers,
+                body != null ? body.getBytes(StandardCharsets.UTF_8) : new byte[0],
+                body != null ? body : "");
+    }
+
+    public HttpRequest(
+            String method,
+            String rawPath,
+            Map<String, String> query,
+            Map<String, String> headers,
+            byte[] rawBody,
+            boolean decodeUtf8) {
+        this(method, rawPath, query, headers,
+                rawBody != null ? rawBody : new byte[0],
+                decodeUtf8 && rawBody != null && rawBody.length > 0
+                        ? new String(rawBody, StandardCharsets.UTF_8)
+                        : "");
+    }
+
+    private HttpRequest(
+            String method,
+            String rawPath,
+            Map<String, String> query,
+            Map<String, String> headers,
+            byte[] rawBody,
+            String body) {
         this.method = method != null ? method.toUpperCase(Locale.US) : "GET";
         this.path = normalizePath(rawPath);
         this.query = query != null
@@ -51,6 +79,7 @@ public final class HttpRequest {
             }
         }
         this.headers = Collections.unmodifiableMap(lowerHeaders);
+        this.rawBody = rawBody != null ? rawBody : new byte[0];
         this.body = body != null ? body : "";
         String incomingReqId = this.headers.get("x-request-id");
         this.requestId = (incomingReqId != null && REQUEST_ID_PATTERN.matcher(incomingReqId).matches())

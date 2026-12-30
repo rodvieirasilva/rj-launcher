@@ -31,6 +31,20 @@
     "style": "aurora",
     "showHearts": false,
     "ribbonIntensity": 0.95,
-    "watermarkAlpha": 0.08
+    "watermarkAlpha": 0.0
+  },
+  "branding": {
+    "headerTitle": "Dracula",
+    "appsTitle": "All apps",
+    "settingsTitle": "Launcher Settings",
+    "watermarkText": "",
+    "badgeIcon": "home"
+  },
+  "splash": {
+    "enabled": true,
+    "style": "minimal",
+    "title": "Dracula",
+    "subtitle": "",
+    "showDemoTile": false
   }
 }

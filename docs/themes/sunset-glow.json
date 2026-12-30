@@ -2,7 +2,7 @@
   "id": "sunset-glow",
   "name": "Sunset Glow",
   "description": "Warm twilight plum with coral-amber aurora wave",
-  "extends": "navy",
+  "extends": "aurora",
   "colors": {
     "bg": "#1A0B14",
     "bgMid": "#26101D",
@@ -26,8 +26,22 @@
   },
   "backdrop": {
     "style": "aurora",
-    "showHearts": true,
+    "showHearts": false,
     "ribbonIntensity": 1.05,
-    "watermarkAlpha": 0.09
+    "watermarkAlpha": 0.0
+  },
+  "branding": {
+    "headerTitle": "Sunset",
+    "appsTitle": "All apps",
+    "settingsTitle": "Launcher Settings",
+    "watermarkText": "",
+    "badgeIcon": "home"
+  },
+  "splash": {
+    "enabled": true,
+    "style": "glow",
+    "title": "Sunset",
+    "subtitle": "",
+    "showDemoTile": false
   }
 }

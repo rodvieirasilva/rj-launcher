@@ -21,6 +21,22 @@ public final class ThemeTokens {
     public static final String BACKDROP_MINIMAL = "minimal";
     public static final String BACKDROP_SOLID = "solid";
 
+    public static final String SPLASH_HEARTS = "hearts";
+    public static final String SPLASH_GLOW = "glow";
+    public static final String SPLASH_MINIMAL = "minimal";
+    public static final String SPLASH_PARTICLES = "particles";
+    public static final String SPLASH_MEDIA = "media";
+    public static final String SPLASH_PLUGIN = "plugin";
+    public static final String SPLASH_NONE = "none";
+
+    public static final String SCALE_CROP = "crop";
+    public static final String SCALE_FIT = "fit";
+
+    public static final String BADGE_HEART = "heart";
+    public static final String BADGE_HOME = "home";
+    public static final String BADGE_GRID = "grid";
+    public static final String BADGE_NONE = "none";
+
     private static final Pattern ID_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9_-]{0,31}$");
 
     public final String id;
@@ -65,6 +81,28 @@ public final class ThemeTokens {
     public final boolean showHearts;
     public final float ribbonIntensity;
     public final float watermarkAlpha;
+    public final String backdropImage;
+    public final float backdropImageOpacity;
+    public final String backdropImageScaleType;
+
+    // Branding & titles tokens
+    public final String headerTitle;
+    public final String appsTitle;
+    public final String settingsTitle;
+    public final String watermarkText;
+    public final String brandBadgeIcon;
+
+    // Splash screen tokens
+    public final boolean splashEnabled;
+    public final String splashStyle;
+    public final String splashTitle;
+    public final String splashSubtitle;
+    public final boolean showSplashDemoTile;
+    public final String splashMedia;
+    public final String splashMediaScaleType;
+    public final String splashPluginDex;
+    public final String splashPluginClass;
+    public final String splashPluginSha256;
 
     private ThemeTokens(Builder b) {
         this.id = b.id;
@@ -106,6 +144,44 @@ public final class ThemeTokens {
         this.showHearts = b.showHearts;
         this.ribbonIntensity = clamp(b.ribbonIntensity, 0f, 1.5f);
         this.watermarkAlpha = clamp(b.watermarkAlpha, 0f, 0.4f);
+        this.backdropImage = trimMax(b.backdropImage, 160);
+        this.backdropImageOpacity = clamp(b.backdropImageOpacity, 0f, 1.0f);
+        this.backdropImageScaleType = SCALE_FIT.equals(b.backdropImageScaleType) ? SCALE_FIT : SCALE_CROP;
+
+        this.headerTitle = trimMax(b.headerTitle, 32);
+        this.appsTitle = b.appsTitle == null || b.appsTitle.trim().isEmpty() ? "All apps" : trimMax(b.appsTitle, 32);
+        this.settingsTitle = b.settingsTitle == null || b.settingsTitle.trim().isEmpty()
+                ? "Launcher Settings" : trimMax(b.settingsTitle, 40);
+        this.watermarkText = trimMax(b.watermarkText, 32);
+        this.brandBadgeIcon = normalizeBadgeIcon(b.brandBadgeIcon);
+
+        this.splashEnabled = b.splashEnabled;
+        this.splashStyle = normalizeSplashStyle(b.splashStyle);
+        this.splashTitle = trimMax(b.splashTitle, 32);
+        this.splashSubtitle = trimMax(b.splashSubtitle, 48);
+        this.showSplashDemoTile = b.showSplashDemoTile;
+        this.splashMedia = trimMax(b.splashMedia, 160);
+        this.splashMediaScaleType = SCALE_CROP.equals(b.splashMediaScaleType) ? SCALE_CROP : SCALE_FIT;
+        this.splashPluginDex = trimMax(b.splashPluginDex, 160);
+        this.splashPluginClass = trimMax(b.splashPluginClass, 255);
+        this.splashPluginSha256 = trimMax(b.splashPluginSha256, 64).toLowerCase(Locale.US);
+    }
+
+    public static boolean isValidSplashStyle(String style) {
+        return SPLASH_HEARTS.equals(style)
+                || SPLASH_GLOW.equals(style)
+                || SPLASH_MINIMAL.equals(style)
+                || SPLASH_PARTICLES.equals(style)
+                || SPLASH_MEDIA.equals(style)
+                || SPLASH_PLUGIN.equals(style)
+                || SPLASH_NONE.equals(style);
+    }
+
+    public static boolean isValidBadgeIcon(String icon) {
+        return BADGE_HEART.equals(icon)
+                || BADGE_HOME.equals(icon)
+                || BADGE_GRID.equals(icon)
+                || BADGE_NONE.equals(icon);
     }
 
     public static boolean isValidId(String id) {
@@ -263,6 +339,95 @@ public final class ThemeTokens {
             if (backdrop.has("watermarkAlpha")) {
                 b.watermarkAlpha = (float) backdrop.optDouble("watermarkAlpha", b.watermarkAlpha);
             }
+            if (backdrop.has("image")) {
+                String img = backdrop.optString("image", "").trim();
+                if (!img.isEmpty() && !ThemeRegistry.isValidMediaPath(img)) {
+                    throw new IllegalArgumentException(
+                            "Invalid backdrop.image path (relative .png/.jpg/.webp/.gif only): " + img);
+                }
+                b.backdropImage = img;
+            }
+            if (backdrop.has("imageOpacity")) {
+                b.backdropImageOpacity = (float) backdrop.optDouble("imageOpacity", b.backdropImageOpacity);
+            }
+            if (backdrop.has("imageScaleType")) {
+                String sc = backdrop.optString("imageScaleType", "").trim().toLowerCase(Locale.US);
+                if (!SCALE_CROP.equals(sc) && !SCALE_FIT.equals(sc)) {
+                    throw new IllegalArgumentException("Unsupported backdrop.imageScaleType (crop|fit): " + sc);
+                }
+                b.backdropImageScaleType = sc;
+            }
+        }
+
+        JSONObject branding = json.optJSONObject("branding");
+        if (branding != null) {
+            if (branding.has("headerTitle")) b.headerTitle = branding.optString("headerTitle", "");
+            if (branding.has("appsTitle")) b.appsTitle = branding.optString("appsTitle", "All apps");
+            if (branding.has("settingsTitle")) b.settingsTitle = branding.optString("settingsTitle", "Launcher Settings");
+            if (branding.has("watermarkText")) b.watermarkText = branding.optString("watermarkText", "");
+            if (branding.has("badgeIcon")) {
+                String icon = branding.optString("badgeIcon", "").trim().toLowerCase(Locale.US);
+                if (!isValidBadgeIcon(icon)) {
+                    throw new IllegalArgumentException(
+                            "Unsupported branding.badgeIcon (expected heart|home|grid|none): " + icon);
+                }
+                b.brandBadgeIcon = icon;
+            }
+        }
+
+        JSONObject splash = json.optJSONObject("splash");
+        if (splash != null) {
+            if (splash.has("enabled")) b.splashEnabled = splash.optBoolean("enabled", b.splashEnabled);
+            if (splash.has("style")) {
+                String st = splash.optString("style", "").trim().toLowerCase(Locale.US);
+                if (!isValidSplashStyle(st)) {
+                    throw new IllegalArgumentException(
+                            "Unsupported splash.style (hearts|glow|minimal|particles|media|plugin|none): " + st);
+                }
+                b.splashStyle = st;
+            }
+            if (splash.has("title")) b.splashTitle = splash.optString("title", "");
+            if (splash.has("subtitle")) b.splashSubtitle = splash.optString("subtitle", "");
+            if (splash.has("showDemoTile")) {
+                b.showSplashDemoTile = splash.optBoolean("showDemoTile", b.showSplashDemoTile);
+            }
+            if (splash.has("media")) {
+                String media = splash.optString("media", "").trim();
+                if (!media.isEmpty() && !ThemeRegistry.isValidMediaPath(media)) {
+                    throw new IllegalArgumentException(
+                            "Invalid splash.media path (relative .gif/.webp/.png/.jpg only): " + media);
+                }
+                b.splashMedia = media;
+            }
+            if (splash.has("mediaScaleType")) {
+                String sc = splash.optString("mediaScaleType", "").trim().toLowerCase(Locale.US);
+                if (!SCALE_CROP.equals(sc) && !SCALE_FIT.equals(sc)) {
+                    throw new IllegalArgumentException("Unsupported splash.mediaScaleType (crop|fit): " + sc);
+                }
+                b.splashMediaScaleType = sc;
+            }
+            if (splash.has("pluginDex")) {
+                String dex = splash.optString("pluginDex", "").trim();
+                if (!dex.isEmpty() && !ThemeRegistry.isValidPluginPath(dex)) {
+                    throw new IllegalArgumentException(
+                            "Invalid splash.pluginDex path (relative .dex/.jar inside themes/ only): " + dex);
+                }
+                b.splashPluginDex = dex;
+            }
+            if (splash.has("pluginClass")) {
+                String cls = splash.optString("pluginClass", "").trim();
+                if (!cls.isEmpty() && !app.mibox.launcher.core.UrlValidator.isValidPackageName(cls)) {
+                    throw new IllegalArgumentException("Invalid splash.pluginClass FQCN: " + cls);
+                }
+                b.splashPluginClass = cls;
+            }
+            if (splash.has("pluginSha256")) {
+                String sha = splash.optString("pluginSha256", "").trim();
+                if (!sha.isEmpty() && !app.mibox.launcher.core.UrlValidator.isValidSha256(sha)) {
+                    throw new IllegalArgumentException("splash.pluginSha256 must be 64 hex characters");
+                }
+                b.splashPluginSha256 = sha.toLowerCase(Locale.US);
+            }
         }
     }
 
@@ -326,7 +491,31 @@ public final class ThemeTokens {
         backdrop.put("showHearts", showHearts);
         backdrop.put("ribbonIntensity", ribbonIntensity);
         backdrop.put("watermarkAlpha", watermarkAlpha);
+        backdrop.put("image", backdropImage);
+        backdrop.put("imageOpacity", backdropImageOpacity);
+        backdrop.put("imageScaleType", backdropImageScaleType);
         o.put("backdrop", backdrop);
+
+        JSONObject branding = new JSONObject();
+        branding.put("headerTitle", headerTitle);
+        branding.put("appsTitle", appsTitle);
+        branding.put("settingsTitle", settingsTitle);
+        branding.put("watermarkText", watermarkText);
+        branding.put("badgeIcon", brandBadgeIcon);
+        o.put("branding", branding);
+
+        JSONObject splash = new JSONObject();
+        splash.put("enabled", splashEnabled);
+        splash.put("style", splashStyle);
+        splash.put("title", splashTitle);
+        splash.put("subtitle", splashSubtitle);
+        splash.put("showDemoTile", showSplashDemoTile);
+        splash.put("media", splashMedia);
+        splash.put("mediaScaleType", splashMediaScaleType);
+        splash.put("pluginDex", splashPluginDex);
+        splash.put("pluginClass", splashPluginClass);
+        splash.put("pluginSha256", splashPluginSha256);
+        o.put("splash", splash);
         return o;
     }
 
@@ -334,6 +523,24 @@ public final class ThemeTokens {
         if (raw == null) return BACKDROP_RIBBON;
         String lower = raw.trim().toLowerCase(Locale.US);
         return isValidBackdropStyle(lower) ? lower : BACKDROP_RIBBON;
+    }
+
+    private static String normalizeSplashStyle(String raw) {
+        if (raw == null) return SPLASH_GLOW;
+        String lower = raw.trim().toLowerCase(Locale.US);
+        return isValidSplashStyle(lower) ? lower : SPLASH_GLOW;
+    }
+
+    private static String normalizeBadgeIcon(String raw) {
+        if (raw == null) return BADGE_NONE;
+        String lower = raw.trim().toLowerCase(Locale.US);
+        return isValidBadgeIcon(lower) ? lower : BADGE_NONE;
+    }
+
+    private static String trimMax(String raw, int maxLen) {
+        if (raw == null) return "";
+        String t = raw.trim();
+        return t.length() <= maxLen ? t : t.substring(0, maxLen);
     }
 
     private static float clamp(float v, float min, float max) {
@@ -377,9 +584,29 @@ public final class ThemeTokens {
         private int cardColumns = 6;
 
         private String backdropStyle = BACKDROP_RIBBON;
-        private boolean showHearts = true;
+        private boolean showHearts = false;
         private float ribbonIntensity = 1.0f;
         private float watermarkAlpha = 0.095f;
+        private String backdropImage = "";
+        private float backdropImageOpacity = 0.45f;
+        private String backdropImageScaleType = SCALE_CROP;
+
+        private String headerTitle = "";
+        private String appsTitle = "All apps";
+        private String settingsTitle = "Launcher Settings";
+        private String watermarkText = "";
+        private String brandBadgeIcon = BADGE_NONE;
+
+        private boolean splashEnabled = true;
+        private String splashStyle = SPLASH_GLOW;
+        private String splashTitle = "";
+        private String splashSubtitle = "";
+        private boolean showSplashDemoTile = false;
+        private String splashMedia = "";
+        private String splashMediaScaleType = SCALE_FIT;
+        private String splashPluginDex = "";
+        private String splashPluginClass = "";
+        private String splashPluginSha256 = "";
 
         private Builder(String id) {
             this.id = id;
@@ -422,6 +649,24 @@ public final class ThemeTokens {
             this.showHearts = src.showHearts;
             this.ribbonIntensity = src.ribbonIntensity;
             this.watermarkAlpha = src.watermarkAlpha;
+            this.backdropImage = src.backdropImage;
+            this.backdropImageOpacity = src.backdropImageOpacity;
+            this.backdropImageScaleType = src.backdropImageScaleType;
+            this.headerTitle = src.headerTitle;
+            this.appsTitle = src.appsTitle;
+            this.settingsTitle = src.settingsTitle;
+            this.watermarkText = src.watermarkText;
+            this.brandBadgeIcon = src.brandBadgeIcon;
+            this.splashEnabled = src.splashEnabled;
+            this.splashStyle = src.splashStyle;
+            this.splashTitle = src.splashTitle;
+            this.splashSubtitle = src.splashSubtitle;
+            this.showSplashDemoTile = src.showSplashDemoTile;
+            this.splashMedia = src.splashMedia;
+            this.splashMediaScaleType = src.splashMediaScaleType;
+            this.splashPluginDex = src.splashPluginDex;
+            this.splashPluginClass = src.splashPluginClass;
+            this.splashPluginSha256 = src.splashPluginSha256;
         }
 
         public Builder name(String v) { this.name = v; return this; }
@@ -453,6 +698,23 @@ public final class ThemeTokens {
         public Builder backdrop(String style, boolean showHearts, float intensity, float wmAlpha) {
             this.backdropStyle = style; this.showHearts = showHearts;
             this.ribbonIntensity = intensity; this.watermarkAlpha = wmAlpha;
+            return this;
+        }
+        public Builder branding(String headerTitle, String appsTitle, String settingsTitle,
+                                String watermarkText, String badgeIcon) {
+            this.headerTitle = headerTitle;
+            this.appsTitle = appsTitle;
+            this.settingsTitle = settingsTitle;
+            this.watermarkText = watermarkText;
+            this.brandBadgeIcon = badgeIcon;
+            return this;
+        }
+        public Builder splash(boolean enabled, String style, String title, String subtitle, boolean showDemoTile) {
+            this.splashEnabled = enabled;
+            this.splashStyle = style;
+            this.splashTitle = title;
+            this.splashSubtitle = subtitle;
+            this.showSplashDemoTile = showDemoTile;
             return this;
         }
 

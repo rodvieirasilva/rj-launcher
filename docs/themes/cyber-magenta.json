@@ -28,6 +28,20 @@
     "style": "ribbon",
     "showHearts": false,
     "ribbonIntensity": 1.25,
-    "watermarkAlpha": 0.1
+    "watermarkAlpha": 0.0
+  },
+  "branding": {
+    "headerTitle": "Cyber TV",
+    "appsTitle": "Apps",
+    "settingsTitle": "System Settings",
+    "watermarkText": "",
+    "badgeIcon": "grid"
+  },
+  "splash": {
+    "enabled": true,
+    "style": "glow",
+    "title": "CYBER",
+    "subtitle": "Living Room",
+    "showDemoTile": false
   }
 }

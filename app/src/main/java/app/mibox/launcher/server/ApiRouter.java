@@ -73,6 +73,8 @@ public final class ApiRouter {
         HttpResponse resp = null;
         try {
             resp = dispatch(req);
+        } catch (SecurityException e) {
+            resp = HttpResponse.problem(403, "forbidden", "Forbidden", e.getMessage());
         } catch (IllegalArgumentException e) {
             resp = HttpResponse.problem(400, "invalid_request", "Bad Request", e.getMessage());
         } catch (JSONException e) {
@@ -261,6 +263,12 @@ public final class ApiRouter {
             return HttpResponse.json(200,
                     state.toUiStateJson(controller.getActiveScreen(), controller.getTelemetryStatus()));
         }
+        if ("GET".equals(m) && "/api/v1/ui/config".equals(p)) {
+            return HttpResponse.json(200, state.getConfig().toPublicJson());
+        }
+        if ("GET".equals(m) && "/api/v1/ui/config/schema".equals(p)) {
+            return HttpResponse.json(200, state.toConfigSchemaJson());
+        }
         if ("PUT".equals(m) && "/api/v1/ui/config".equals(p)) {
             JSONObject body = parseBody(req);
             state.applyConfigPatch(body);
@@ -299,6 +307,42 @@ public final class ApiRouter {
             JSONObject catalog = controller.getThemesCatalog();
             catalog.put("reloadedCustomCount", customCount);
             return HttpResponse.json(200, catalog);
+        }
+        if ("GET".equals(m) && "/api/v1/themes/assets".equals(p)) {
+            String dir = req.query.containsKey("dir") ? req.query.get("dir") : req.query.get("path");
+            return HttpResponse.json(200, controller.listThemeAssets(dir));
+        }
+        if (p.startsWith("/api/v1/themes/assets/")) {
+            String relPath = decodeAssetPath(p.substring("/api/v1/themes/assets/".length()));
+            if ("GET".equals(m)) {
+                ThemeRegistry.AssetFile asset = controller.readThemeAsset(relPath);
+                if (asset != null) {
+                    String fileName = relPath.contains("/")
+                            ? relPath.substring(relPath.lastIndexOf('/') + 1)
+                            : relPath;
+                    return HttpResponse.bytes(200, asset.contentType, asset.bytes)
+                            .withHeader("Content-Disposition", "inline; filename=\"" + fileName + "\"");
+                }
+                if (controller.isThemeAssetDir(relPath)) {
+                    return HttpResponse.json(200, controller.listThemeAssets(relPath));
+                }
+                return HttpResponse.problem(404, "asset_not_found", "Asset Not Found",
+                        "No file or folder found at: " + relPath);
+            }
+            if ("PUT".equals(m)) {
+                return HttpResponse.json(200, controller.saveThemeAsset(
+                        relPath, req.rawBody, state.getConfig().allowLocalDexPlugins));
+            }
+            if ("DELETE".equals(m)) {
+                boolean deleted = controller.deleteThemeAsset(relPath);
+                if (!deleted) {
+                    return HttpResponse.problem(404, "asset_not_found", "Asset Not Found",
+                            "No file found at: " + relPath);
+                }
+                return HttpResponse.json(200, new JSONObject().put("ok", true).put("deleted", relPath));
+            }
+            return HttpResponse.problem(405, "method_not_allowed", "Method Not Allowed",
+                    "Use GET, PUT, or DELETE on /api/v1/themes/assets/{path}");
         }
         if (p.startsWith("/api/v1/themes/")) {
             String id = decodeSegment(p.substring("/api/v1/themes/".length()));
@@ -419,16 +463,33 @@ public final class ApiRouter {
                     OpenApiGenerator.objectSchema(new JSONObject()
                             .put("hidden", OpenApiGenerator.prop("array", "Package names to hide")), "hidden"),
                     null));
-            list.add(authed("PUT", "/api/v1/ui/config", "updateConfig", "UI", "Patch theme, themeOverrides, UI preferences, OTLP, or auto-update settings (hot-reloads TV)", 200,
+            list.add(authed("GET", "/api/v1/ui/config", "getConfig", "UI", "Get current redacted runtime configuration (UI, server, downloader, updater, OTLP, and file limits)", 200, null, null));
+            list.add(authed("GET", "/api/v1/ui/config/schema", "getConfigSchema", "UI", "Discover all live-configurable settings with types, min/max bounds, defaults, current values, and descriptions", 200, null, null));
+            list.add(authed("PUT", "/api/v1/ui/config", "updateConfig", "UI", "Patch any UI, theme, splash, HTTP server, APK downloader, updater, OTLP, or asset limit setting (live-reloads immediately)", 200,
                     OpenApiGenerator.objectSchema(new JSONObject()
                             .put("theme", OpenApiGenerator.prop("string", "Built-in or custom folder theme ID"))
-                            .put("themeOverrides", OpenApiGenerator.prop("object", "Live partial token overrides (colors/layout/backdrop)"))
-                            .put("splashEnabled", OpenApiGenerator.prop("boolean", "Enable RJ splash"))
+                            .put("themeOverrides", OpenApiGenerator.prop("object", "Live partial token overrides (colors/layout/backdrop/branding/splash)"))
+                            .put("headerTitle", OpenApiGenerator.prop("string", "Optional header title override (empty uses active theme)"))
+                            .put("appsTitle", OpenApiGenerator.prop("string", "Optional All Apps heading override"))
+                            .put("settingsTitle", OpenApiGenerator.prop("string", "Optional Settings modal title override"))
+                            .put("splashEnabled", OpenApiGenerator.prop("boolean", "Enable startup splash screen"))
+                            .put("splashTitle", OpenApiGenerator.prop("string", "Optional splash screen title override"))
+                            .put("splashSubtitle", OpenApiGenerator.prop("string", "Optional splash screen subtitle override"))
                             .put("showClock", OpenApiGenerator.prop("boolean", "Show top-right clock"))
-                            .put("watermarkText", OpenApiGenerator.prop("string", "Watermark label"))
+                            .put("watermarkText", OpenApiGenerator.prop("string", "Optional watermark override (empty uses active theme)"))
                             .put("shelfScale", OpenApiGenerator.prop("number", "Shelf scale 0.8..1.25"))
                             .put("otlpEnabled", OpenApiGenerator.prop("boolean", "Enable OTLP telemetry"))
-                            .put("autoUpdateEnabled", OpenApiGenerator.prop("boolean", "Enable periodic GitHub Releases check"))),
+                            .put("autoUpdateEnabled", OpenApiGenerator.prop("boolean", "Enable periodic GitHub Releases check"))
+                            .put("allowLocalDexPlugins", OpenApiGenerator.prop("boolean", "Opt-in flag to allow .dex/.jar SplashPlugin upload & execution (default false)"))
+                            .put("apkMaxBytes", OpenApiGenerator.prop("integer", "Max APK download bytes (1 MB..500 MB)"))
+                            .put("apkConnectTimeoutMs", OpenApiGenerator.prop("integer", "APK download connect timeout ms (1000..60000)"))
+                            .put("apkReadTimeoutMs", OpenApiGenerator.prop("integer", "APK download read timeout ms (2000..300000)"))
+                            .put("apkMaxRedirects", OpenApiGenerator.prop("integer", "Max HTTP redirects for APK download (0..15)"))
+                            .put("httpSocketTimeoutMs", OpenApiGenerator.prop("integer", "HTTP server socket timeout ms (1000..120000)"))
+                            .put("httpWorkerThreads", OpenApiGenerator.prop("integer", "HTTP server worker threads (1..16)"))
+                            .put("httpMaxBodyBytes", OpenApiGenerator.prop("integer", "Max JSON request body bytes (16 KB..4 MB)"))
+                            .put("maxAssetUploadBytes", OpenApiGenerator.prop("integer", "Max theme media upload/download bytes (64 KB..32 MB)"))
+                            .put("maxPluginUploadBytes", OpenApiGenerator.prop("integer", "Max .dex/.jar plugin bytes (32 KB..8 MB)"))),
                     null));
             list.add(authed("POST", "/api/v1/ui/toast", "showToast", "UI", "Display a non-intrusive TV toast banner", 200,
                     OpenApiGenerator.objectSchema(new JSONObject()
@@ -447,12 +508,14 @@ public final class ApiRouter {
             list.add(authed("GET", "/api/v1/themes", "listThemes", "Themes", "List all built-in and device-folder themes, resolved active tokens, and folder paths", 200, null, null));
             list.add(authed("GET", "/api/v1/themes/schema", "getThemeSchema", "Themes", "AI-friendly theme handbook: current active tokens, all editable color/layout/backdrop options with ranges/enums, and edit examples", 200, null, null));
             list.add(authed("GET", "/api/v1/themes/current", "getCurrentTheme", "Themes", "Get current active theme ID, live overrides, and resolved Design System tokens", 200, null, null));
-            list.add(authed("PATCH", "/api/v1/themes/current", "editCurrentTheme", "Themes", "Live-edit current theme tokens (deep-merges colors/layout/backdrop with instant TV hot-reload; supports saveAs and resetOverrides)", 200,
+            list.add(authed("PATCH", "/api/v1/themes/current", "editCurrentTheme", "Themes", "Live-edit current theme tokens (deep-merges colors/layout/backdrop/branding/splash with instant TV hot-reload; supports saveAs and resetOverrides)", 200,
                     OpenApiGenerator.objectSchema(new JSONObject()
                             .put("theme", OpenApiGenerator.prop("string", "Optional theme ID to switch base theme before merging edits"))
                             .put("colors", OpenApiGenerator.prop("object", "Partial hex color token overrides to merge live"))
                             .put("layout", OpenApiGenerator.prop("object", "Partial layout token overrides (cardRadiusDp, focusScale, cardColumns)"))
-                            .put("backdrop", OpenApiGenerator.prop("object", "Partial backdrop overrides (style, showHearts, ribbonIntensity, watermarkAlpha)"))
+                            .put("backdrop", OpenApiGenerator.prop("object", "Partial backdrop overrides (style, showHearts, ribbonIntensity, watermarkAlpha, image, imageOpacity, imageScaleType)"))
+                            .put("branding", OpenApiGenerator.prop("object", "Partial titles/branding overrides (headerTitle, appsTitle, settingsTitle, watermarkText, badgeIcon)"))
+                            .put("splash", OpenApiGenerator.prop("object", "Partial splash overrides (enabled, style: hearts|glow|minimal|particles|media|plugin|none, title, subtitle, showDemoTile, media, mediaScaleType, pluginDex, pluginClass, pluginSha256)"))
                             .put("resetOverrides", OpenApiGenerator.prop("boolean", "Clear live overrides before applying edits"))
                             .put("saveAs", OpenApiGenerator.prop("string", "Optional new slug ID to persist merged theme into device themes/ folder and activate"))
                             .put("name", OpenApiGenerator.prop("string", "Display name when saveAs is set"))
@@ -466,6 +529,10 @@ public final class ApiRouter {
                             .put("saveAs", OpenApiGenerator.prop("string", "Optional new slug ID to save in device folder"))),
                     null));
             list.add(authed("POST", "/api/v1/themes/reload", "reloadThemes", "Themes", "Rescan device themes/ folders and hot-reload the TV UI", 200, null, null));
+            list.add(authed("GET", "/api/v1/themes/assets", "listThemeAssets", "Themes", "List files and subfolders in device themes/ folder (supports optional ?dir=subfolder)", 200, null, null));
+            list.add(authed("GET", "/api/v1/themes/assets/{path}", "getThemeAssetOrFolder", "Themes", "Download a raw file (PNG/JPG/WebP/GIF/JSON/DEX/JAR) or list a subfolder inside device themes/", 200, null, "path"));
+            list.add(authed("PUT", "/api/v1/themes/assets/{path}", "uploadThemeAsset", "Themes", "Save a wallpaper/GIF/JSON file (max 8 MB) or opt-in .dex/.jar SplashPlugin (when allowLocalDexPlugins=true, max 2 MB) over HTTP & hot-reload TV", 200, null, "path"));
+            list.add(authed("DELETE", "/api/v1/themes/assets/{path}", "deleteThemeAsset", "Themes", "Delete a file from the device themes/ folder & hot-reload TV", 200, null, "path"));
             list.add(authed("GET", "/api/v1/themes/{id}", "getTheme", "Themes", "Get full design tokens for a theme", 200, null, "id"));
             list.add(authed("PUT", "/api/v1/themes/{id}", "upsertCustomTheme", "Themes", "Create or update a custom JSON theme in the device folder (with optional hot-reload activate)", 200,
                     OpenApiGenerator.objectSchema(new JSONObject()
@@ -533,6 +600,8 @@ public final class ApiRouter {
             if (merged.has("colors")) def.put("colors", merged.getJSONObject("colors"));
             if (merged.has("layout")) def.put("layout", merged.getJSONObject("layout"));
             if (merged.has("backdrop")) def.put("backdrop", merged.getJSONObject("backdrop"));
+            if (merged.has("branding")) def.put("branding", merged.getJSONObject("branding"));
+            if (merged.has("splash")) def.put("splash", merged.getJSONObject("splash"));
             ThemeTokens saved = controller.saveCustomTheme(saveAs, def, true);
             state.applyConfigPatch(new JSONObject()
                     .put("theme", saved.id)
@@ -586,11 +655,15 @@ public final class ApiRouter {
         if (path.startsWith("/api/v1/ui/pins/") && !"/api/v1/ui/pins/add".equals(path)) {
             return "/api/v1/ui/pins/:pkg";
         }
+        if (path.startsWith("/api/v1/themes/assets/")) {
+            return "/api/v1/themes/assets/:path";
+        }
         if (path.startsWith("/api/v1/themes/")
                 && !"/api/v1/themes/reload".equals(path)
                 && !"/api/v1/themes/schema".equals(path)
                 && !"/api/v1/themes/current".equals(path)
-                && !"/api/v1/themes/current/edit".equals(path)) {
+                && !"/api/v1/themes/current/edit".equals(path)
+                && !"/api/v1/themes/assets".equals(path)) {
             return "/api/v1/themes/:id";
         }
         return path;
@@ -602,5 +675,16 @@ public final class ApiRouter {
         } catch (Exception e) {
             return raw;
         }
+    }
+
+    private static String decodeAssetPath(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        String[] parts = raw.split("/", -1);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < parts.length; i++) {
+            if (i > 0) sb.append('/');
+            sb.append(decodeSegment(parts[i]));
+        }
+        return sb.toString();
     }
 }

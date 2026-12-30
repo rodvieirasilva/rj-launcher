@@ -279,6 +279,8 @@ public final class SuperSettingsOverlay extends FrameLayout {
         this.currentUpdate = update;
         ThemeTokens resolved = themeRegistry.resolve(cfg.theme, cfg.parsedThemeOverrides());
         applyPalette(Palette.fromTokens(resolved));
+        String effectiveSettingsTitle = !cfg.settingsTitle.isEmpty() ? cfg.settingsTitle : resolved.settingsTitle;
+        titleView.setText(effectiveSettingsTitle);
 
         // Tab 0: Themes
         List<String> dirs = themeRegistry.getThemeDirPaths();

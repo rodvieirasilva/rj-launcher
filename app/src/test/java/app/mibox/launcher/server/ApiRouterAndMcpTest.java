@@ -186,6 +186,40 @@ public class ApiRouterAndMcpTest {
         }
 
         @Override
+        public JSONObject listThemeAssets(String relDir) throws JSONException {
+            return themes.listFolderJson(relDir, state.getConfig().allowLocalDexPlugins);
+        }
+
+        @Override
+        public ThemeRegistry.AssetFile readThemeAsset(String relPath) throws IOException {
+            return themes.readThemeFile(relPath);
+        }
+
+        @Override
+        public boolean isThemeAssetDir(String relDir) {
+            return themes.isExistingDirectory(relDir);
+        }
+
+        @Override
+        public JSONObject saveThemeAsset(String relPath, byte[] bytes, boolean allowLocalDexPlugins)
+                throws IOException, JSONException {
+            ThemeRegistry.AssetSaveResult saved = themes.saveThemeFile(relPath, bytes, allowLocalDexPlugins);
+            return new JSONObject()
+                    .put("ok", true)
+                    .put("path", saved.path)
+                    .put("bytes", saved.bytes)
+                    .put("sha256", saved.sha256)
+                    .put("contentType", saved.contentType)
+                    .put("downloadUrl", "/api/v1/themes/assets/" + saved.path)
+                    .put("assets", new JSONArray(themes.listAssetFiles()));
+        }
+
+        @Override
+        public boolean deleteThemeAsset(String relPath) throws IOException {
+            return themes.deleteThemeFile(relPath);
+        }
+
+        @Override
         public String getActiveScreen() {
             return "home";
         }
@@ -294,8 +328,13 @@ public class ApiRouterAndMcpTest {
         assertEquals(200, router.route(req("PUT", "/api/v1/ui/hidden",
                 "{\"hidden\":[\"com.xiaomi.bloat\"]}", true)).status);
         assertEquals(200, router.route(req("PUT", "/api/v1/ui/config",
-                "{\"theme\":\"aurora\",\"showClock\":false}", true)).status);
+                "{\"theme\":\"aurora\",\"showClock\":false,\"apkMaxBytes\":209715200,\"apkReadTimeoutMs\":45000}", true)).status);
         assertEquals("aurora", state.getConfig().theme);
+        assertEquals(209715200L, state.getConfig().apkMaxBytes);
+        assertEquals(200, router.route(req("GET", "/api/v1/ui/config", null, true)).status);
+        HttpResponse cfgSchema = router.route(req("GET", "/api/v1/ui/config/schema", null, true));
+        assertEquals(200, cfgSchema.status);
+        assertTrue(new JSONObject(cfgSchema.bodyText()).getJSONObject("fields").has("apkMaxBytes"));
 
         assertEquals(200, router.route(req("POST", "/api/v1/ui/toast",
                 "{\"title\":\"Homelab\",\"message\":\"Backup OK\"}", true)).status);
@@ -367,6 +406,50 @@ public class ApiRouterAndMcpTest {
         assertEquals(200, router.route(req("DELETE", "/api/v1/themes/neon-blue", null, true)).status);
         assertEquals("navy", state.getConfig().theme);
 
+        // Theme file manager: upload/download/folder-browse/delete + opt-in .dex upload
+        byte[] pngBytes = new byte[]{
+                (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+                0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52
+        };
+        byte[] dexBytes = new byte[]{'d', 'e', 'x', '\n', '0', '3', '5', 0, 1, 2, 3, 4};
+        Map<String, String> pngHeaders = new HashMap<>();
+        pngHeaders.put("Authorization", "Bearer secret-lan-token");
+        pngHeaders.put("Content-Type", "image/png");
+        HttpResponse upPng = router.route(new HttpRequest(
+                "PUT", "/api/v1/themes/assets/wallpapers/bg.png", null, pngHeaders, pngBytes, false));
+        assertEquals(200, upPng.status);
+        assertEquals(64, new JSONObject(upPng.bodyText()).getString("sha256").length());
+
+        // Download raw file back
+        HttpResponse dlPng = router.route(req("GET", "/api/v1/themes/assets/wallpapers/bg.png", null, true));
+        assertEquals(200, dlPng.status);
+        assertEquals("image/png", dlPng.contentType);
+        assertEquals(pngBytes.length, dlPng.body.length);
+
+        // List folder via ?dir= and via path segment
+        HttpResponse listDirQuery = router.route(new HttpRequest(
+                "GET", "/api/v1/themes/assets", Collections.singletonMap("dir", "wallpapers"), pngHeaders, ""));
+        assertEquals(200, listDirQuery.status);
+        assertEquals(1, new JSONObject(listDirQuery.bodyText()).getInt("count"));
+        HttpResponse listDirPath = router.route(req("GET", "/api/v1/themes/assets/wallpapers", null, true));
+        assertEquals(200, listDirPath.status);
+        assertEquals("wallpapers", new JSONObject(listDirPath.bodyText()).getString("dir"));
+
+        // .dex upload blocked with 403 until allowLocalDexPlugins=true
+        assertFalse(state.getConfig().allowLocalDexPlugins);
+        assertEquals(403, router.route(new HttpRequest(
+                "PUT", "/api/v1/themes/assets/plugins/starfield.dex", null, pngHeaders, dexBytes, false)).status);
+        assertEquals(200, router.route(req("PUT", "/api/v1/ui/config",
+                "{\"allowLocalDexPlugins\":true}", true)).status);
+        assertTrue(state.getConfig().allowLocalDexPlugins);
+        assertEquals(200, router.route(new HttpRequest(
+                "PUT", "/api/v1/themes/assets/plugins/starfield.dex", null, pngHeaders, dexBytes, false)).status);
+        assertEquals(200, router.route(req("GET", "/api/v1/themes/assets/plugins/starfield.dex", null, true)).status);
+        assertEquals(200, router.route(req("DELETE", "/api/v1/themes/assets/plugins/starfield.dex", null, true)).status);
+
+        assertEquals(200, router.route(req("DELETE", "/api/v1/themes/assets/wallpapers/bg.png", null, true)).status);
+        assertEquals(404, router.route(req("DELETE", "/api/v1/themes/assets/wallpapers/bg.png", null, true)).status);
+
         // Cross-origin & CORS simple-request CSRF guards on REST API
         Map<String, String> evilRestHeaders = new HashMap<>();
         evilRestHeaders.put("Authorization", "Bearer secret-lan-token");
@@ -422,10 +505,10 @@ public class ApiRouterAndMcpTest {
         JSONObject ping = mcpCall("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}");
         assertTrue(ping.has("result"));
 
-        // Tools list (25 tools)
+        // Tools list (28 tools)
         JSONObject toolsList = mcpCall("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}");
         JSONArray tools = toolsList.getJSONObject("result").getJSONArray("tools");
-        assertEquals(25, tools.length());
+        assertEquals(28, tools.length());
 
         // Exercise key tools
         assertFalse(callTool(4, "list_apps", new JSONObject()).getBoolean("isError"));
@@ -436,6 +519,7 @@ public class ApiRouterAndMcpTest {
         assertFalse(callTool(9, "set_pins", new JSONObject().put("pins", new JSONArray(Collections.singletonList("com.stremio.one")))).getBoolean("isError"));
         assertFalse(callTool(10, "hide_apps", new JSONObject().put("hidden", new JSONArray(Collections.singletonList("com.example.bloat")))).getBoolean("isError"));
         assertFalse(callTool(11, "get_ui_state", new JSONObject()).getBoolean("isError"));
+        assertFalse(callTool(35, "get_config_schema", new JSONObject()).getBoolean("isError"));
         assertFalse(callTool(12, "update_ui_config", new JSONObject().put("theme", "midnight")).getBoolean("isError"));
         assertFalse(callTool(13, "show_tv_notification", new JSONObject().put("message", "Hello TV")).getBoolean("isError"));
         assertFalse(callTool(14, "get_device_status", new JSONObject()).getBoolean("isError"));
@@ -467,12 +551,14 @@ public class ApiRouterAndMcpTest {
         assertFalse(callTool(31, "check_managed_app_updates", new JSONObject()).getBoolean("isError"));
         assertFalse(callTool(32, "install_managed_app_update",
                 new JSONObject().put("packageName", "app.rjfiles")).getBoolean("isError"));
+        assertFalse(callTool(33, "list_theme_assets", new JSONObject().put("dir", "")).getBoolean("isError"));
+        assertTrue(callTool(34, "delete_theme_asset", new JSONObject().put("path", "wallpapers/missing.png")).getBoolean("isError"));
 
         // Resources list & read
         JSONObject resList = mcpCall("{\"jsonrpc\":\"2.0\",\"id\":17,\"method\":\"resources/list\"}");
-        assertEquals(7, resList.getJSONObject("result").getJSONArray("resources").length());
+        assertEquals(8, resList.getJSONObject("result").getJSONArray("resources").length());
         for (String uri : new String[]{
-                "mibox://device/status", "mibox://apps/installed", "mibox://ui/state",
+                "mibox://device/status", "mibox://apps/installed", "mibox://ui/state", "mibox://ui/config/schema",
                 "mibox://update/status", "mibox://themes", "mibox://themes/schema", "mibox://apps/updates"}) {
             JSONObject read = mcpCall(new JSONObject()
                     .put("jsonrpc", "2.0").put("id", 18).put("method", "resources/read")

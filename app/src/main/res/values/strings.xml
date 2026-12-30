@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">RJ Super Launcher</string>
-    <string name="header_title">R♥J</string>
+    <string name="splash_preview_tile">Splash Preview</string>
     <string name="not_installed">App not installed</string>
     <string name="launch_failed">Unable to launch app</string>
     <string name="settings">System Settings</string>

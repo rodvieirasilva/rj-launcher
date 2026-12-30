@@ -1,21 +1,26 @@
 package app.mibox.launcher.ui;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.view.View;
+
+import java.io.File;
 
 import app.mibox.launcher.theme.ThemeTokens;
 
 /**
  * Multi-style Design System TV backdrop supporting {@code ribbon}, {@code aurora},
- * {@code minimal}, and {@code solid} styles, optional floating hearts, and configurable watermark,
- * rendered with pure Canvas paths/gradients (zero bitmaps, zero blur filters).
+ * {@code minimal}, and {@code solid} styles, optional custom wallpaper image ({@code PNG}/{@code JPG}/{@code WebP}),
+ * optional floating hearts, and configurable watermark.
  */
 public final class RibbonBackdrop extends View {
 
@@ -30,12 +35,20 @@ public final class RibbonBackdrop extends View {
     };
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint markPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path ribbon = new Path();
     private final Path shifted = new Path();
     private final Path heartPath = new Path();
+    private final Rect srcRect = new Rect();
+    private final RectF dstRect = new RectF();
     private Palette palette = Palette.NAVY;
-    private String watermarkText = "R♥J";
+    private String watermarkText = "";
+    private File imageFile;
+    private int maxImageWidth = 1920;
+    private int maxImageHeight = 1080;
+    private String cachedImageKey = "";
+    private Bitmap cachedBitmap;
     private float w;
     private float h;
 
@@ -58,9 +71,86 @@ public final class RibbonBackdrop extends View {
     }
 
     public void applyStyle(Palette palette, String watermark) {
+        applyStyle(palette, watermark, null, 1920, 1080);
+    }
+
+    public void applyStyle(Palette palette, String watermark, File backdropImageFile) {
+        applyStyle(palette, watermark, backdropImageFile, 1920, 1080);
+    }
+
+    public void applyStyle(Palette palette, String watermark, File backdropImageFile, int maxW, int maxH) {
         this.palette = palette != null ? palette : Palette.NAVY;
         this.watermarkText = watermark != null ? watermark : "";
+        this.imageFile = backdropImageFile;
+        this.maxImageWidth = maxW >= 320 ? maxW : 1920;
+        this.maxImageHeight = maxH >= 180 ? maxH : 1080;
+        syncBitmapCache();
         invalidate();
+    }
+
+    private void syncBitmapCache() {
+        if (imageFile == null || !imageFile.exists() || !imageFile.isFile()) {
+            releaseCachedBitmap();
+            return;
+        }
+        String key = imageFile.getAbsolutePath() + "|" + imageFile.lastModified() + "|" + imageFile.length()
+                + "|" + maxImageWidth + "x" + maxImageHeight;
+        if (key.equals(cachedImageKey) && cachedBitmap != null && !cachedBitmap.isRecycled()) {
+            return;
+        }
+        releaseCachedBitmap();
+        int targetW = w > 0 ? Math.round(w) : 1280;
+        int targetH = h > 0 ? Math.round(h) : 720;
+        cachedBitmap = MediaDrawableLoader.loadScaledBitmap(
+                imageFile, targetW, targetH, maxImageWidth, maxImageHeight);
+        cachedImageKey = cachedBitmap != null ? key : "";
+    }
+
+    private void releaseCachedBitmap() {
+        if (cachedBitmap != null && !cachedBitmap.isRecycled()) {
+            cachedBitmap.recycle();
+        }
+        cachedBitmap = null;
+        cachedImageKey = "";
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        releaseCachedBitmap();
+        super.onDetachedFromWindow();
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (imageFile != null && (cachedBitmap == null || cachedBitmap.isRecycled())) {
+            syncBitmapCache();
+        }
+    }
+
+    private void drawBackdropImage(Canvas canvas) {
+        if (imageFile != null && (cachedBitmap == null || cachedBitmap.isRecycled())) {
+            syncBitmapCache();
+        }
+        if (cachedBitmap == null || cachedBitmap.isRecycled()) return;
+        float opacity = palette.backdropImageOpacity;
+        if (opacity <= 0f) return;
+
+        int bw = cachedBitmap.getWidth();
+        int bh = cachedBitmap.getHeight();
+        if (bw <= 0 || bh <= 0) return;
+
+        srcRect.set(0, 0, bw, bh);
+        boolean isFit = ThemeTokens.SCALE_FIT.equals(palette.backdropImageScaleType);
+        float scale = isFit ? Math.min(w / bw, h / bh) : Math.max(w / bw, h / bh);
+        float dw = bw * scale;
+        float dh = bh * scale;
+        float left = (w - dw) / 2f;
+        float top = (h - dh) / 2f;
+        dstRect.set(left, top, left + dw, top + dh);
+
+        bitmapPaint.setAlpha(Math.max(0, Math.min(255, Math.round(opacity * 255))));
+        canvas.drawBitmap(cachedBitmap, srcRect, dstRect, bitmapPaint);
     }
 
     @Override
@@ -101,11 +191,20 @@ public final class RibbonBackdrop extends View {
             paint.setShader(null);
             paint.setColor(palette.bg);
             canvas.drawRect(0, 0, w, h, paint);
+            drawBackdropImage(canvas);
+            if (cachedBitmap != null && !cachedBitmap.isRecycled() && palette.backdropImageOpacity > 0f) {
+                paint.setShader(new LinearGradient(0, 0, w, 0,
+                        new int[]{0xE8000000 | bgRgb, 0xA8000000 | bgRgb, 0x18000000 | bgRgb, 0x00000000 | bgRgb},
+                        new float[]{0f, 0.40f, 0.78f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawRect(0, 0, w, h, paint);
+                paint.setShader(null);
+            }
         } else {
             paint.setShader(new LinearGradient(0, 0, 0, h,
                     new int[]{palette.bg, palette.bgMid, palette.bgDeep},
                     new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, w, h, paint);
+            drawBackdropImage(canvas);
 
             if (ThemeTokens.BACKDROP_AURORA.equals(style)) {
                 paint.setShader(new RadialGradient(0.78f * w, 0.18f * h, 0.62f * w,

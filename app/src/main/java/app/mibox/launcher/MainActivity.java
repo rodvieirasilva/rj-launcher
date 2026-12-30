@@ -43,6 +43,7 @@ import android.widget.TextClock;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -53,6 +54,8 @@ import app.mibox.launcher.config.LauncherConfig;
 import app.mibox.launcher.core.BuildMetadata;
 import app.mibox.launcher.domain.LauncherState;
 import app.mibox.launcher.server.SuperLauncherService;
+import app.mibox.launcher.splash.SplashPlugin;
+import app.mibox.launcher.splash.SplashPluginLoader;
 import app.mibox.launcher.theme.ThemeRegistry;
 import app.mibox.launcher.theme.ThemeStore;
 import app.mibox.launcher.theme.ThemeTokens;
@@ -79,7 +82,6 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
     private static final PathInterpolator EXIT = new PathInterpolator(0.4f, 0f, 1f, 1f);
 
     private static final String SPLASH_DEMO = "app.mibox.launcher.splash.demo";
-    private static final int MAX_APPS = 120;
 
     private float s = 1f;
     private float u = 1f;
@@ -107,10 +109,8 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
     private final List<View> railRings = new ArrayList<>();
     private LinearLayout headerBox;
     private FrameLayout brandMark;
-    private Glyph brandBadgeHeart;
-    private TextView brandR;
-    private Glyph brandHeart;
-    private TextView brandJ;
+    private LinearLayout brandRow;
+    private Typeface monoFace;
     private TextClock headerClock;
     private TvToastOverlay toastOverlay;
     private SuperSettingsOverlay settingsOverlay;
@@ -202,14 +202,31 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
         applyAppearance(currentConfig);
         reload(true);
         coldStart();
-        if (currentConfig.splashEnabled && currentConfig.splashDurationMs > 0) {
+        if (currentConfig.splashEnabled
+                && palette.splashEnabled
+                && !ThemeTokens.SPLASH_NONE.equals(palette.splashStyle)
+                && currentConfig.splashDurationMs > 0) {
             showSplash(currentConfig.splashDurationMs);
         }
     }
 
     private void showSplash(long durationMs) {
         if (activeSplash() != null) return;
-        RjSplash splash = new RjSplash(this, durationMs);
+        String title = !currentConfig.splashTitle.isEmpty() ? currentConfig.splashTitle : palette.splashTitle;
+        String subtitle = !currentConfig.splashSubtitle.isEmpty()
+                ? currentConfig.splashSubtitle : palette.splashSubtitle;
+        File mediaFile = ThemeTokens.SPLASH_MEDIA.equals(palette.splashStyle)
+                ? themeRegistry.resolveAssetFile(palette.splashMedia)
+                : null;
+        SplashPlugin plugin = null;
+        if (ThemeTokens.SPLASH_PLUGIN.equals(palette.splashStyle) && currentConfig.allowLocalDexPlugins) {
+            File dexFile = themeRegistry.resolveAssetFile(palette.splashPluginDex);
+            plugin = SplashPluginLoader.load(
+                    this, dexFile, palette.splashPluginClass, palette.splashPluginSha256,
+                    true, currentConfig.maxPluginUploadBytes);
+        }
+        RjSplash splash = new RjSplash(this, palette, durationMs, title, subtitle, mediaFile, plugin,
+                currentConfig.mediaMaxWidth, currentConfig.mediaMaxHeight);
         root.addView(splash, new FrameLayout.LayoutParams(MATCH, MATCH));
     }
 
@@ -358,7 +375,9 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
         ThemeTokens resolved = themeRegistry.resolve(cfg.theme, cfg.parsedThemeOverrides());
         palette = Palette.fromTokens(resolved);
         root.setBackgroundColor(palette.bg);
-        backdrop.applyStyle(palette, cfg.watermarkText);
+        String effectiveWatermark = !cfg.watermarkText.isEmpty() ? cfg.watermarkText : palette.watermarkText;
+        File backdropImageFile = themeRegistry.resolveAssetFile(palette.backdropImage);
+        backdrop.applyStyle(palette, effectiveWatermark, backdropImageFile, cfg.mediaMaxWidth, cfg.mediaMaxHeight);
         toastOverlay.applyPalette(palette);
 
         if (railBox != null) {
@@ -371,16 +390,7 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
         for (View rr : railRings) {
             rr.setBackground(makeRailRingDrawable());
         }
-        if (brandMark != null) {
-            GradientDrawable bm = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    new int[]{palette.brandStart, palette.accent, palette.brandEnd});
-            bm.setCornerRadius(px(7));
-            brandMark.setBackground(bm);
-        }
-        if (brandBadgeHeart != null) brandBadgeHeart.setColor(palette.badgeHeart);
-        if (brandR != null) brandR.setTextColor(palette.ink);
-        if (brandHeart != null) brandHeart.setColor(palette.ring);
-        if (brandJ != null) brandJ.setTextColor(palette.ink);
+        renderHeaderBranding(cfg);
         if (headerClock != null) {
             headerClock.setTextColor(palette.ink);
             headerClock.setVisibility(cfg.showClock ? View.VISIBLE : View.GONE);
@@ -392,13 +402,71 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
             art.setForeground(rect(0x00000000, palette.heroRadiusDp, 1, palette.hair));
             roundClip(art, px(palette.heroRadiusDp));
         }
-        if (label2 != null) label2.setTextColor(curOffset == 0 ? palette.muted : palette.ink);
+        if (label2 != null) {
+            String effectiveAppsTitle = !cfg.appsTitle.isEmpty() ? cfg.appsTitle : palette.appsTitle;
+            label2.setText(effectiveAppsTitle);
+            label2.setTextColor(curOffset == 0 ? palette.muted : palette.ink);
+        }
         if (count2 != null) count2.setTextColor(palette.muted);
         if (shelf1 != null) {
             shelf1.setScaleX(cfg.shelfScale);
             shelf1.setScaleY(cfg.shelfScale);
         }
         updateRailOn();
+    }
+
+    private void renderHeaderBranding(LauncherConfig cfg) {
+        if (brandMark != null) {
+            if (ThemeTokens.BADGE_NONE.equals(palette.brandBadgeIcon)) {
+                brandMark.setVisibility(View.GONE);
+            } else {
+                brandMark.setVisibility(View.VISIBLE);
+                GradientDrawable bm = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                        new int[]{palette.brandStart, palette.accent, palette.brandEnd});
+                bm.setCornerRadius(px(7));
+                brandMark.setBackground(bm);
+                brandMark.removeAllViews();
+                int glyphKind = ThemeTokens.BADGE_HEART.equals(palette.brandBadgeIcon) ? Glyph.HEART
+                        : ThemeTokens.BADGE_GRID.equals(palette.brandBadgeIcon) ? Glyph.GRID
+                        : Glyph.HOME;
+                brandMark.addView(new Glyph(this, glyphKind, palette.badgeHeart),
+                        new FrameLayout.LayoutParams(px(12), px(12), Gravity.CENTER));
+            }
+        }
+        if (brandRow != null) {
+            brandRow.removeAllViews();
+            String effectiveTitle = !cfg.headerTitle.isEmpty() ? cfg.headerTitle : palette.headerTitle;
+            if (effectiveTitle.isEmpty()) {
+                brandRow.setVisibility(View.GONE);
+            } else {
+                brandRow.setVisibility(View.VISIBLE);
+                brandRow.setContentDescription(effectiveTitle);
+                int heartIdx = effectiveTitle.indexOf('♥');
+                if (heartIdx >= 0) {
+                    String left = effectiveTitle.substring(0, heartIdx);
+                    String right = effectiveTitle.substring(heartIdx + 1);
+                    if (!left.isEmpty()) {
+                        TextView tvL = text(left, 20, palette.ink, false);
+                        if (monoFace != null) tvL.setTypeface(monoFace);
+                        brandRow.addView(tvL, new LinearLayout.LayoutParams(WRAP, WRAP));
+                    }
+                    Glyph heart = new Glyph(this, Glyph.HEART, palette.ring);
+                    LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(px(11), px(11));
+                    hlp.leftMargin = px(3);
+                    hlp.rightMargin = px(3);
+                    brandRow.addView(heart, hlp);
+                    if (!right.isEmpty()) {
+                        TextView tvR = text(right, 20, palette.ink, false);
+                        if (monoFace != null) tvR.setTypeface(monoFace);
+                        brandRow.addView(tvR, new LinearLayout.LayoutParams(WRAP, WRAP));
+                    }
+                } else {
+                    TextView tv = text(effectiveTitle, 20, palette.ink, false);
+                    if (monoFace != null) tv.setTypeface(monoFace);
+                    brandRow.addView(tv, new LinearLayout.LayoutParams(WRAP, WRAP));
+                }
+            }
+        }
     }
 
     private void toggleSuperSettings() {
@@ -547,12 +615,17 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
         }
         Collections.sort(all, (a, b) -> a.label.compareToIgnoreCase(b.label));
 
-        ResolveInfo self = pm.resolveActivity(new Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
-                .setPackage(getPackageName()), 0);
-        if (self != null) {
-            all.add(new AppEntry("RJ Splash", SPLASH_DEMO,
-                    new ComponentName(SPLASH_DEMO, self.activityInfo.name), self));
+        if (palette.showSplashDemoTile) {
+            ResolveInfo self = pm.resolveActivity(new Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
+                    .setPackage(getPackageName()), 0);
+            if (self != null) {
+                String splashDemoLabel = !palette.splashTitle.isEmpty()
+                        ? palette.splashTitle + " Splash"
+                        : getString(R.string.splash_preview_tile);
+                all.add(new AppEntry(splashDemoLabel, SPLASH_DEMO,
+                        new ComponentName(SPLASH_DEMO, self.activityInfo.name), self));
+            }
         }
 
         List<String> pinPkgs = currentConfig.pinnedPackages;
@@ -578,7 +651,7 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
             for (AppEntry p : resolvedEntries) {
                 if (p == e) isPinned = true;
             }
-            if (!isPinned && rest.size() < MAX_APPS) rest.add(e);
+            if (!isPinned && rest.size() < currentConfig.maxApps) rest.add(e);
         }
 
         StringBuilder sig = new StringBuilder();
@@ -923,32 +996,15 @@ public class MainActivity extends Activity implements SuperLauncherService.UiBri
         headerBox.setGravity(Gravity.CENTER_VERTICAL);
 
         brandMark = new FrameLayout(this);
-        GradientDrawable bm = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{palette.brandStart, palette.accent, palette.brandEnd});
-        bm.setCornerRadius(px(7));
-        brandMark.setBackground(bm);
-        brandBadgeHeart = new Glyph(this, Glyph.HEART, palette.badgeHeart);
-        brandMark.addView(brandBadgeHeart, new FrameLayout.LayoutParams(px(12), px(12), Gravity.CENTER));
         headerBox.addView(brandMark, new LinearLayout.LayoutParams(px(24), px(24)));
 
-        Typeface monoFace = Typeface.createFromAsset(getAssets(), "fonts/JetBrainsMonoNerdFont-Regular.ttf");
-        LinearLayout brandRow = new LinearLayout(this);
+        monoFace = Typeface.createFromAsset(getAssets(), "fonts/JetBrainsMonoNerdFont-Regular.ttf");
+        brandRow = new LinearLayout(this);
         brandRow.setGravity(Gravity.CENTER_VERTICAL);
-        brandRow.setContentDescription(getString(R.string.header_title));
-        brandR = text("R", 20, palette.ink, false);
-        brandR.setTypeface(monoFace);
-        brandRow.addView(brandR, new LinearLayout.LayoutParams(WRAP, WRAP));
-        brandHeart = new Glyph(this, Glyph.HEART, palette.ring);
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(px(11), px(11));
-        hlp.leftMargin = px(3);
-        hlp.rightMargin = px(3);
-        brandRow.addView(brandHeart, hlp);
-        brandJ = text("J", 20, palette.ink, false);
-        brandJ.setTypeface(monoFace);
-        brandRow.addView(brandJ, new LinearLayout.LayoutParams(WRAP, WRAP));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(WRAP, WRAP);
         blp.leftMargin = px(8);
         headerBox.addView(brandRow, blp);
+        renderHeaderBranding(currentConfig);
 
         headerClock = new TextClock(this);
         headerClock.setFormat12Hour("h:mm a");

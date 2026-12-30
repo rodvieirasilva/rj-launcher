@@ -20,7 +20,8 @@ Conventions, layout, commands, and guardrails for coding agents working in `rj-l
   - `installer/` — `ApkDownloader`, `ApkInstaller`, `InstallResultReceiver`
   - `updater/` — `SemVer`, `GitHubReleaseParser`, `UpdateChecker`, `AutoUpdateManager`
   - `theme/` — `ThemeTokens`, `BuiltInThemes`, `ThemeRegistry`, `ThemeStore`
-  - `ui/` — `Palette`, `Glyph`, `RibbonBackdrop`, `TvToastOverlay`, `SuperSettingsOverlay`
+  - `splash/` — `SplashPlugin`, `SplashPluginLoader`
+  - `ui/` — `Palette`, `Glyph`, `MediaDrawableLoader`, `RibbonBackdrop`, `TvToastOverlay`, `SuperSettingsOverlay`
 - `app/src/main/assets/` — `llms.txt`, `fonts/JetBrainsMonoNerdFont-Regular.ttf` (`openapi.json` is auto-generated at runtime from `ApiRouter`)
 - `app/src/test/java/` — pure-JVM JUnit 4 unit & embedded-server E2E tests
 - `scripts/` — `deploy-adb.sh`, `smoke-api.sh`

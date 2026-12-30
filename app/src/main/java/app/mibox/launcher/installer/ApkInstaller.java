@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import app.mibox.launcher.BuildConfig;
+import app.mibox.launcher.config.LauncherConfig;
 import app.mibox.launcher.core.AppLogger;
 
 /**
@@ -26,20 +27,30 @@ public final class ApkInstaller {
 
     private static final String TAG = "ApkInstaller";
     private final Context appContext;
-    private final ApkDownloader lanDownloader;
-    private final ApkDownloader httpsDownloader;
+    private final String userAgent;
+    private volatile ApkDownloader lanDownloader;
+    private volatile ApkDownloader httpsDownloader;
     private final ExecutorService executor;
 
     public ApkInstaller(Context context) {
+        this(context, LauncherConfig.builder().build());
+    }
+
+    public ApkInstaller(Context context, LauncherConfig initialConfig) {
         this.appContext = context.getApplicationContext();
-        String ua = "RJSuperLauncher/" + BuildConfig.VERSION_NAME;
-        this.lanDownloader = new ApkDownloader(ApkDownloader.DEFAULT_MAX_BYTES, false, false, ua);
-        this.httpsDownloader = new ApkDownloader(ApkDownloader.DEFAULT_MAX_BYTES, false, true, ua);
+        this.userAgent = "RJSuperLauncher/" + BuildConfig.VERSION_NAME;
+        updateConfig(initialConfig);
         this.executor = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "rj-apk-installer");
             t.setDaemon(true);
             return t;
         });
+    }
+
+    /** Live-reloads downloader byte limits, timeouts, and redirect caps when config changes. */
+    public void updateConfig(LauncherConfig cfg) {
+        this.lanDownloader = ApkDownloader.fromConfig(cfg, false, userAgent);
+        this.httpsDownloader = ApkDownloader.fromConfig(cfg, true, userAgent);
     }
 
     public void installAsync(final String url, final String expectedSha256, final Runnable onDone) {

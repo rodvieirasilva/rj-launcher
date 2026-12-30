@@ -1,10 +1,8 @@
 package app.mibox.launcher.server;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -17,40 +15,58 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
+import app.mibox.launcher.config.LauncherConfig;
 import app.mibox.launcher.core.AppLogger;
 import fi.iki.elonen.NanoHTTPD;
 
 /**
  * Embedded LAN HTTP/1.1 & MCP server backed by NanoHTTPD (~55 KB, zero transitive dependencies)
- * with a bounded 4-worker thread pool, strict 256 KB body size cap, and graceful shutdown.
+ * with configurable worker pool, queue capacity, socket timeout, and live per-request body caps.
  */
 public final class EmbeddedHttpServer {
 
+    public interface ConfigSupplier {
+        LauncherConfig get();
+    }
+
     private static final String TAG = "EmbeddedHttpServer";
-    private static final int SOCKET_TIMEOUT_MS = 10000;
-    private static final int WORKER_THREADS = 4;
-    private static final int MAX_QUEUE = 16;
 
     private final String bindHost;
     private final int requestedPort;
     private final ApiRouter router;
+    private final ConfigSupplier configSupplier;
+    private final int socketTimeoutMs;
+    private final int workerThreads;
+    private final int maxQueue;
 
     private NanoAdapter nano;
     private BoundedAsyncRunner asyncRunner;
 
     public EmbeddedHttpServer(String bindHost, int port, ApiRouter router) {
+        this(bindHost, port, router, () -> LauncherConfig.builder().apiPort(port).build());
+    }
+
+    public EmbeddedHttpServer(String bindHost, int port, ApiRouter router, ConfigSupplier configSupplier) {
         this.bindHost = bindHost != null ? bindHost : "0.0.0.0";
         this.requestedPort = port;
         this.router = router;
+        this.configSupplier = configSupplier != null
+                ? configSupplier
+                : () -> LauncherConfig.builder().apiPort(port).build();
+        LauncherConfig initial = this.configSupplier.get();
+        this.socketTimeoutMs = initial.httpSocketTimeoutMs;
+        this.workerThreads = initial.httpWorkerThreads;
+        this.maxQueue = initial.httpMaxQueue;
     }
 
     public synchronized void start() throws IOException {
         if (isRunning()) return;
-        asyncRunner = new BoundedAsyncRunner();
-        nano = new NanoAdapter(bindHost, requestedPort, router);
+        asyncRunner = new BoundedAsyncRunner(workerThreads, maxQueue);
+        nano = new NanoAdapter(bindHost, requestedPort, router, configSupplier);
         nano.setAsyncRunner(asyncRunner);
-        nano.start(SOCKET_TIMEOUT_MS, true);
-        AppLogger.info(TAG, "Started NanoHTTPD LAN API/MCP server on " + bindHost + ":" + getBoundPort());
+        nano.start(socketTimeoutMs, true);
+        AppLogger.info(TAG, "Started NanoHTTPD LAN API/MCP server on " + bindHost + ":" + getBoundPort()
+                + " workers=" + workerThreads + " queue=" + maxQueue + " timeoutMs=" + socketTimeoutMs);
     }
 
     public int getBoundPort() {
@@ -59,6 +75,18 @@ public final class EmbeddedHttpServer {
             return cur.getListeningPort();
         }
         return requestedPort;
+    }
+
+    public int getSocketTimeoutMs() {
+        return socketTimeoutMs;
+    }
+
+    public int getWorkerThreads() {
+        return workerThreads;
+    }
+
+    public int getMaxQueue() {
+        return maxQueue;
     }
 
     public boolean isRunning() {
@@ -80,21 +108,28 @@ public final class EmbeddedHttpServer {
 
     private static final class NanoAdapter extends NanoHTTPD {
         private final ApiRouter router;
+        private final ConfigSupplier configSupplier;
 
-        NanoAdapter(String hostname, int port, ApiRouter router) {
+        NanoAdapter(String hostname, int port, ApiRouter router, ConfigSupplier configSupplier) {
             super(hostname, port);
             this.router = router;
+            this.configSupplier = configSupplier;
         }
 
         @Override
         public Response serve(IHTTPSession session) {
             String method = session.getMethod() != null ? session.getMethod().name() : "GET";
+            String uri = session.getUri() != null ? session.getUri() : "/";
             Map<String, String> headers = session.getHeaders() != null
                     ? session.getHeaders() : Collections.<String, String>emptyMap();
 
-            String body;
+            LauncherConfig liveCfg = configSupplier.get();
+            boolean isAssetUpload = "PUT".equalsIgnoreCase(method) && uri.startsWith("/api/v1/themes/assets/");
+            int maxBodyBytes = isAssetUpload ? liveCfg.maxAssetUploadBytes : liveCfg.httpMaxBodyBytes;
+
+            byte[] rawBody;
             try {
-                body = readBoundedBody(session, headers);
+                rawBody = readBoundedBodyBytes(session, headers, maxBodyBytes);
             } catch (PayloadTooLargeException e) {
                 return toNanoResponse(HttpResponse.problem(413, "payload_too_large",
                         "Payload Too Large", e.getMessage()));
@@ -107,12 +142,13 @@ public final class EmbeddedHttpServer {
             }
 
             Map<String, String> query = flattenQuery(session.getParameters());
-            HttpRequest req = new HttpRequest(method, session.getUri(), query, headers, body);
+            HttpRequest req = new HttpRequest(method, uri, query, headers, rawBody, !isAssetUpload);
             HttpResponse resp = router.route(req);
             return toNanoResponse(resp);
         }
 
-        private static String readBoundedBody(IHTTPSession session, Map<String, String> headers)
+        private static byte[] readBoundedBodyBytes(
+                IHTTPSession session, Map<String, String> headers, int maxBodyBytes)
                 throws IOException {
             String clHeader = headers.get("content-length");
             String teHeader = headers.get("transfer-encoding");
@@ -128,12 +164,12 @@ public final class EmbeddedHttpServer {
                 } catch (NumberFormatException e) {
                     throw new IllegalArgumentException("Invalid Content-Length header");
                 }
-                if (contentLength < 0 || contentLength > HttpRequest.MAX_BODY_BYTES) {
+                if (contentLength < 0 || contentLength > maxBodyBytes) {
                     throw new PayloadTooLargeException(
-                            "Request body exceeds " + HttpRequest.MAX_BODY_BYTES + " bytes");
+                            "Request body exceeds " + maxBodyBytes + " bytes");
                 }
                 if (contentLength == 0) {
-                    return "";
+                    return new byte[0];
                 }
                 InputStream in = session.getInputStream();
                 byte[] buf = new byte[contentLength];
@@ -145,7 +181,7 @@ public final class EmbeddedHttpServer {
                     }
                     offset += n;
                 }
-                return new String(buf, 0, offset, StandardCharsets.UTF_8);
+                return buf;
             }
 
             if (teHeader != null && teHeader.toLowerCase(Locale.US).contains("chunked") && hasBodyMethod) {
@@ -153,7 +189,7 @@ public final class EmbeddedHttpServer {
                 // reject cleanly so callers send Content-Length.
                 throw new IllegalArgumentException("Transfer-Encoding: chunked is not supported; send Content-Length");
             }
-            return "";
+            return new byte[0];
         }
 
         private static Map<String, String> flattenQuery(Map<String, List<String>> params) {
@@ -204,18 +240,25 @@ public final class EmbeddedHttpServer {
     private static final class BoundedAsyncRunner implements NanoHTTPD.AsyncRunner {
         private final Set<NanoHTTPD.ClientHandler> running =
                 Collections.synchronizedSet(new HashSet<NanoHTTPD.ClientHandler>());
-        private final ExecutorService pool = new ThreadPoolExecutor(
-                2,
-                WORKER_THREADS,
-                30L,
-                TimeUnit.SECONDS,
-                new LinkedBlockingQueue<Runnable>(MAX_QUEUE),
-                r -> {
-                    Thread t = new Thread(r, "rj-http-worker");
-                    t.setDaemon(true);
-                    return t;
-                },
-                new ThreadPoolExecutor.AbortPolicy());
+        private final ExecutorService pool;
+
+        BoundedAsyncRunner(int workerThreads, int maxQueue) {
+            int maxWorkers = Math.max(1, workerThreads);
+            int coreWorkers = Math.min(2, maxWorkers);
+            int queueCap = Math.max(4, maxQueue);
+            this.pool = new ThreadPoolExecutor(
+                    coreWorkers,
+                    maxWorkers,
+                    30L,
+                    TimeUnit.SECONDS,
+                    new LinkedBlockingQueue<Runnable>(queueCap),
+                    r -> {
+                        Thread t = new Thread(r, "rj-http-worker");
+                        t.setDaemon(true);
+                        return t;
+                    },
+                    new ThreadPoolExecutor.AbortPolicy());
+        }
 
         @Override
         public void closeAll() {

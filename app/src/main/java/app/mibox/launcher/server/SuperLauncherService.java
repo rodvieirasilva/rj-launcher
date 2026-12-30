@@ -80,6 +80,7 @@ public final class SuperLauncherService extends Service implements LauncherContr
     private LauncherState launcherState;
     private HostMetricsCollector metricsCollector;
     private OtlpReporter otlpReporter;
+    private UpdateChecker updateChecker;
     private AutoUpdateManager updateManager;
     private ManagedAppsUpdater managedAppsUpdater;
     private EmbeddedHttpServer httpServer;
@@ -196,9 +197,10 @@ public final class SuperLauncherService extends Service implements LauncherContr
         themeRegistry = ThemeStore.getInstance(this);
 
         LauncherConfig initial = configStore.get();
+        themeRegistry.applyLimits(initial.maxAssetUploadBytes, initial.maxPluginUploadBytes);
         launcherState = new LauncherState(initial, configStore::save);
         metricsCollector = new HostMetricsCollector(this);
-        apkInstaller = new ApkInstaller(this);
+        apkInstaller = new ApkInstaller(this, initial);
         serverMetrics = new ServerMetrics();
 
         otlpReporter = new OtlpReporter(
@@ -207,11 +209,12 @@ public final class SuperLauncherService extends Service implements LauncherContr
                 buildMetadata.versionName);
         otlpReporter.start();
 
-        UpdateChecker checker = new UpdateChecker(buildMetadata.versionName);
+        updateChecker = new UpdateChecker(buildMetadata.versionName);
+        updateChecker.updateConfig(initial);
         updateManager = new AutoUpdateManager(
                 initial,
                 buildMetadata.versionName,
-                checker::check,
+                updateChecker::check,
                 (url, sha256, onDone) -> apkInstaller.installSelfUpdateAsync(url, sha256, onDone),
                 new AutoUpdateManager.Listener() {
                     @Override
@@ -235,7 +238,7 @@ public final class SuperLauncherService extends Service implements LauncherContr
         managedAppsUpdater = new ManagedAppsUpdater(
                 initial,
                 this::resolveInstalledVersion,
-                checker::check,
+                updateChecker::check,
                 (url, sha256, onDone) -> apkInstaller.installSelfUpdateAsync(url, sha256, onDone),
                 new ManagedAppsUpdater.Listener() {
                     @Override
@@ -299,6 +302,15 @@ public final class SuperLauncherService extends Service implements LauncherContr
         if (launcherState != null) {
             launcherState.syncFromExternal(updated);
         }
+        if (themeRegistry != null) {
+            themeRegistry.applyLimits(updated.maxAssetUploadBytes, updated.maxPluginUploadBytes);
+        }
+        if (apkInstaller != null) {
+            apkInstaller.updateConfig(updated);
+        }
+        if (updateChecker != null) {
+            updateChecker.updateConfig(updated);
+        }
         if (otlpReporter != null) {
             otlpReporter.updateConfig(updated);
         }
@@ -309,7 +321,11 @@ public final class SuperLauncherService extends Service implements LauncherContr
             managedAppsUpdater.updateConfig(updated);
         }
         boolean needsServerRestart =
-                (updated.apiEnabled && (httpServer == null || httpServer.getBoundPort() != updated.apiPort))
+                (updated.apiEnabled && (httpServer == null
+                        || httpServer.getBoundPort() != updated.apiPort
+                        || httpServer.getSocketTimeoutMs() != updated.httpSocketTimeoutMs
+                        || httpServer.getWorkerThreads() != updated.httpWorkerThreads
+                        || httpServer.getMaxQueue() != updated.httpMaxQueue))
                         || (!updated.apiEnabled && httpServer != null);
         if (needsServerRestart) {
             // Reconfigure HTTP server off the worker thread to avoid self-deadlock during PUT /api/v1/ui/config.
@@ -332,7 +348,7 @@ public final class SuperLauncherService extends Service implements LauncherContr
     private void startHttpServer(LauncherConfig cfg) {
         if (!cfg.apiEnabled) return;
         ApiRouter router = new ApiRouter(launcherState, this, buildMetadata, serverMetrics, startedAtIso);
-        httpServer = new EmbeddedHttpServer("0.0.0.0", cfg.apiPort, router);
+        httpServer = new EmbeddedHttpServer("0.0.0.0", cfg.apiPort, router, configStore::get);
         try {
             httpServer.start();
         } catch (IOException e) {
@@ -576,6 +592,41 @@ public final class SuperLauncherService extends Service implements LauncherContr
     @Override
     public int reloadThemes() {
         return themeRegistry.reloadFromDisk();
+    }
+
+    @Override
+    public JSONObject listThemeAssets(String relDir) throws JSONException {
+        return themeRegistry.listFolderJson(relDir, configStore.get().allowLocalDexPlugins);
+    }
+
+    @Override
+    public ThemeRegistry.AssetFile readThemeAsset(String relPath) throws IOException {
+        return themeRegistry.readThemeFile(relPath);
+    }
+
+    @Override
+    public boolean isThemeAssetDir(String relDir) {
+        return themeRegistry.isExistingDirectory(relDir);
+    }
+
+    @Override
+    public JSONObject saveThemeAsset(String relPath, byte[] bytes, boolean allowLocalDexPlugins)
+            throws IOException, JSONException {
+        ThemeRegistry.AssetSaveResult saved = themeRegistry.saveThemeFile(relPath, bytes, allowLocalDexPlugins);
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("path", saved.path);
+        out.put("bytes", saved.bytes);
+        out.put("sha256", saved.sha256);
+        out.put("contentType", saved.contentType);
+        out.put("downloadUrl", "/api/v1/themes/assets/" + saved.path);
+        out.put("assets", new org.json.JSONArray(themeRegistry.listAssetFiles()));
+        return out;
+    }
+
+    @Override
+    public boolean deleteThemeAsset(String relPath) throws IOException {
+        return themeRegistry.deleteThemeFile(relPath);
     }
 
     @Override

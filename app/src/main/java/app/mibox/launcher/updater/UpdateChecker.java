@@ -10,24 +10,25 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
+import app.mibox.launcher.config.LauncherConfig;
 import app.mibox.launcher.core.AppLogger;
 import app.mibox.launcher.core.UrlValidator;
 import app.mibox.launcher.domain.UpdateStatus;
 
 /**
- * Pure-JVM GitHub Releases update checker with strict HTTPS enforcement (unless loopback testing),
- * bounded response reads, redirect validation, and SHA-256 checksum asset retrieval.
+ * Pure-JVM GitHub Releases update checker with configurable API base URL, timeouts, and redirect caps,
+ * strict HTTPS enforcement (unless loopback testing), bounded reads, and SHA-256 checksum retrieval.
  */
 public final class UpdateChecker {
 
-    public static final String DEFAULT_GITHUB_API_BASE = "https://api.github.com";
-    private static final int CONNECT_TIMEOUT_MS = 8000;
-    private static final int READ_TIMEOUT_MS = 10000;
-    private static final int MAX_REDIRECTS = 5;
+    public static final String DEFAULT_GITHUB_API_BASE = LauncherConfig.DEFAULT_UPDATE_API_BASE_URL;
     private static final int MAX_JSON_BYTES = 256 * 1024;
     private static final int MAX_SHA_BYTES = 4 * 1024;
 
-    private final String apiBaseUrl;
+    private volatile String apiBaseUrl;
+    private volatile int connectTimeoutMs;
+    private volatile int readTimeoutMs;
+    private volatile int maxRedirects;
     private final String userAgent;
     private final boolean allowLoopback;
 
@@ -36,11 +37,39 @@ public final class UpdateChecker {
     }
 
     public UpdateChecker(String apiBaseUrl, String userAgent, boolean allowLoopback) {
-        String base = apiBaseUrl != null && !apiBaseUrl.trim().isEmpty()
-                ? apiBaseUrl.trim() : DEFAULT_GITHUB_API_BASE;
-        this.apiBaseUrl = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
+        this(apiBaseUrl, userAgent, allowLoopback,
+                LauncherConfig.DEFAULT_UPDATE_CONNECT_TIMEOUT_MS,
+                LauncherConfig.DEFAULT_UPDATE_READ_TIMEOUT_MS,
+                LauncherConfig.DEFAULT_UPDATE_MAX_REDIRECTS);
+    }
+
+    public UpdateChecker(
+            String apiBaseUrl,
+            String userAgent,
+            boolean allowLoopback,
+            int connectTimeoutMs,
+            int readTimeoutMs,
+            int maxRedirects) {
+        this.apiBaseUrl = normalizeBaseUrl(apiBaseUrl);
         this.userAgent = userAgent != null && !userAgent.isEmpty() ? userAgent : "RJSuperLauncher/2.0.0";
         this.allowLoopback = allowLoopback;
+        this.connectTimeoutMs = connectTimeoutMs > 0 ? connectTimeoutMs : LauncherConfig.DEFAULT_UPDATE_CONNECT_TIMEOUT_MS;
+        this.readTimeoutMs = readTimeoutMs > 0 ? readTimeoutMs : LauncherConfig.DEFAULT_UPDATE_READ_TIMEOUT_MS;
+        this.maxRedirects = Math.max(0, maxRedirects);
+    }
+
+    /** Live-reloads API base URL, timeouts, and redirect caps from LauncherConfig. */
+    public void updateConfig(LauncherConfig cfg) {
+        if (cfg == null) return;
+        this.apiBaseUrl = normalizeBaseUrl(cfg.updateApiBaseUrl);
+        this.connectTimeoutMs = cfg.updateConnectTimeoutMs;
+        this.readTimeoutMs = cfg.updateReadTimeoutMs;
+        this.maxRedirects = cfg.updateMaxRedirects;
+    }
+
+    private static String normalizeBaseUrl(String raw) {
+        String base = raw != null && !raw.trim().isEmpty() ? raw.trim() : DEFAULT_GITHUB_API_BASE;
+        return base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
     }
 
     public UpdateStatus check(
@@ -145,15 +174,15 @@ public final class UpdateChecker {
             while (true) {
                 conn = (HttpURLConnection) new URL(currentUrl).openConnection();
                 conn.setInstanceFollowRedirects(false);
-                conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-                conn.setReadTimeout(READ_TIMEOUT_MS);
+                conn.setConnectTimeout(connectTimeoutMs);
+                conn.setReadTimeout(readTimeoutMs);
                 conn.setRequestMethod("GET");
                 conn.setRequestProperty("User-Agent", userAgent);
                 conn.setRequestProperty("Accept", accept);
 
                 int code = conn.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
-                    if (++redirects > MAX_REDIRECTS) {
+                    if (++redirects > maxRedirects) {
                         throw new IOException("Too many redirects while checking updates");
                     }
                     String location = conn.getHeaderField("Location");

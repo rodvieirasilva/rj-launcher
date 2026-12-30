@@ -5,6 +5,9 @@
 # Keep BuildConfig metadata constants used by /version and Settings overlay
 -keep class app.mibox.launcher.BuildConfig { *; }
 
+# Keep public SplashPlugin interface for opt-in local DexClassLoader splash plugins
+-keep interface app.mibox.launcher.splash.SplashPlugin { *; }
+
 # Keep org.json & NanoHTTPD classes cleanly without warnings
 -dontwarn org.json.**
 -dontwarn fi.iki.elonen.**

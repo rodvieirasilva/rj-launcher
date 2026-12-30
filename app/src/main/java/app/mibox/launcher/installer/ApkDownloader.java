@@ -11,18 +11,19 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
 
+import app.mibox.launcher.config.LauncherConfig;
 import app.mibox.launcher.core.UrlValidator;
 
 /**
- * Pure-JVM streaming APK downloader with size limit, redirect re-validation,
+ * Pure-JVM streaming APK downloader with configurable size limit, timeouts, redirect re-validation,
  * ZIP/APK magic header check, optional SHA-256 verification, and atomic temp cleanup.
  */
 public final class ApkDownloader {
 
-    public static final long DEFAULT_MAX_BYTES = 150L * 1024L * 1024L;
-    private static final int CONNECT_TIMEOUT_MS = 10000;
-    private static final int READ_TIMEOUT_MS = 30000;
-    private static final int MAX_REDIRECTS = 5;
+    public static final long DEFAULT_MAX_BYTES = LauncherConfig.DEFAULT_APK_MAX_BYTES;
+    public static final int DEFAULT_CONNECT_TIMEOUT_MS = LauncherConfig.DEFAULT_APK_CONNECT_TIMEOUT_MS;
+    public static final int DEFAULT_READ_TIMEOUT_MS = LauncherConfig.DEFAULT_APK_READ_TIMEOUT_MS;
+    public static final int DEFAULT_MAX_REDIRECTS = LauncherConfig.DEFAULT_APK_MAX_REDIRECTS;
 
     public static final class DownloadResult {
         public final File file;
@@ -37,6 +38,9 @@ public final class ApkDownloader {
     }
 
     private final long maxBytes;
+    private final int connectTimeoutMs;
+    private final int readTimeoutMs;
+    private final int maxRedirects;
     private final boolean allowLoopback;
     private final boolean requireHttps;
     private final String userAgent;
@@ -50,10 +54,32 @@ public final class ApkDownloader {
     }
 
     public ApkDownloader(long maxBytes, boolean allowLoopback, boolean requireHttps, String userAgent) {
+        this(maxBytes, DEFAULT_CONNECT_TIMEOUT_MS, DEFAULT_READ_TIMEOUT_MS, DEFAULT_MAX_REDIRECTS,
+                allowLoopback, requireHttps, userAgent);
+    }
+
+    public ApkDownloader(
+            long maxBytes,
+            int connectTimeoutMs,
+            int readTimeoutMs,
+            int maxRedirects,
+            boolean allowLoopback,
+            boolean requireHttps,
+            String userAgent) {
         this.maxBytes = maxBytes > 0 ? maxBytes : DEFAULT_MAX_BYTES;
+        this.connectTimeoutMs = connectTimeoutMs > 0 ? connectTimeoutMs : DEFAULT_CONNECT_TIMEOUT_MS;
+        this.readTimeoutMs = readTimeoutMs > 0 ? readTimeoutMs : DEFAULT_READ_TIMEOUT_MS;
+        this.maxRedirects = Math.max(0, maxRedirects);
         this.allowLoopback = allowLoopback;
         this.requireHttps = requireHttps;
         this.userAgent = userAgent != null && !userAgent.trim().isEmpty() ? userAgent.trim() : "RJSuperLauncher";
+    }
+
+    public static ApkDownloader fromConfig(LauncherConfig cfg, boolean requireHttps, String userAgent) {
+        LauncherConfig c = cfg != null ? cfg : LauncherConfig.builder().build();
+        return new ApkDownloader(
+                c.apkMaxBytes, c.apkConnectTimeoutMs, c.apkReadTimeoutMs, c.apkMaxRedirects,
+                false, requireHttps, userAgent);
     }
 
     public DownloadResult download(String rawUrl, String expectedSha256, File cacheDir) throws IOException {
@@ -81,14 +107,14 @@ public final class ApkDownloader {
                 verifyResolvedAddresses(parsedUrl.getHost());
                 conn = (HttpURLConnection) parsedUrl.openConnection();
                 conn.setInstanceFollowRedirects(false);
-                conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-                conn.setReadTimeout(READ_TIMEOUT_MS);
+                conn.setConnectTimeout(connectTimeoutMs);
+                conn.setReadTimeout(readTimeoutMs);
                 conn.setRequestMethod("GET");
                 conn.setRequestProperty("User-Agent", userAgent);
 
                 int code = conn.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
-                    if (++redirects > MAX_REDIRECTS) {
+                    if (++redirects > maxRedirects) {
                         throw new IOException("Too many redirects");
                     }
                     String location = conn.getHeaderField("Location");

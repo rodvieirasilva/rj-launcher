@@ -2,7 +2,7 @@
   "id": "nord-frost",
   "name": "Nord Frost",
   "description": "Polar night blue-grey with Arctic frost cyan focus rings",
-  "extends": "navy",
+  "extends": "midnight",
   "colors": {
     "bg": "#1D222C",
     "bgMid": "#242A36",
@@ -31,6 +31,20 @@
     "style": "minimal",
     "showHearts": false,
     "ribbonIntensity": 0.85,
-    "watermarkAlpha": 0.08
+    "watermarkAlpha": 0.0
+  },
+  "branding": {
+    "headerTitle": "Nord",
+    "appsTitle": "Apps",
+    "settingsTitle": "Settings",
+    "watermarkText": "",
+    "badgeIcon": "none"
+  },
+  "splash": {
+    "enabled": true,
+    "style": "minimal",
+    "title": "Nord",
+    "subtitle": "",
+    "showDemoTile": false
   }
 }

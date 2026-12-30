@@ -42,6 +42,26 @@ public final class Palette {
     public final boolean showHearts;
     public final float ribbonIntensity;
     public final float watermarkAlpha;
+    public final String backdropImage;
+    public final float backdropImageOpacity;
+    public final String backdropImageScaleType;
+
+    public final String headerTitle;
+    public final String appsTitle;
+    public final String settingsTitle;
+    public final String watermarkText;
+    public final String brandBadgeIcon;
+
+    public final boolean splashEnabled;
+    public final String splashStyle;
+    public final String splashTitle;
+    public final String splashSubtitle;
+    public final boolean showSplashDemoTile;
+    public final String splashMedia;
+    public final String splashMediaScaleType;
+    public final String splashPluginDex;
+    public final String splashPluginClass;
+    public final String splashPluginSha256;
 
     public static final Palette NAVY = new Palette(BuiltInThemes.NAVY);
 
@@ -80,6 +100,24 @@ public final class Palette {
         this.showHearts = src.showHearts;
         this.ribbonIntensity = src.ribbonIntensity;
         this.watermarkAlpha = src.watermarkAlpha;
+        this.backdropImage = src.backdropImage;
+        this.backdropImageOpacity = src.backdropImageOpacity;
+        this.backdropImageScaleType = src.backdropImageScaleType;
+        this.headerTitle = src.headerTitle;
+        this.appsTitle = src.appsTitle;
+        this.settingsTitle = src.settingsTitle;
+        this.watermarkText = src.watermarkText;
+        this.brandBadgeIcon = src.brandBadgeIcon;
+        this.splashEnabled = src.splashEnabled;
+        this.splashStyle = src.splashStyle;
+        this.splashTitle = src.splashTitle;
+        this.splashSubtitle = src.splashSubtitle;
+        this.showSplashDemoTile = src.showSplashDemoTile;
+        this.splashMedia = src.splashMedia;
+        this.splashMediaScaleType = src.splashMediaScaleType;
+        this.splashPluginDex = src.splashPluginDex;
+        this.splashPluginClass = src.splashPluginClass;
+        this.splashPluginSha256 = src.splashPluginSha256;
     }
 
     public static Palette fromTokens(ThemeTokens tokens) {

@@ -95,8 +95,10 @@ get_json "/api/v1/device" | jq -e '.hostName != "" and .memory.totalBytes > 0' >
 get_json "/api/v1/apps" | jq -e '.count >= 0 and (.apps | type == "array")' >/dev/null || die "/api/v1/apps failed"
 get_json "/api/v1/apps/updates" | jq -e '.count >= 0 and (.apps | type == "array")' >/dev/null || die "/api/v1/apps/updates failed"
 get_json "/api/v1/ui/state" | jq -e '.theme != "" and (.pins | type == "array")' >/dev/null || die "/api/v1/ui/state failed"
+get_json "/api/v1/ui/config/schema" | jq -e '(.fields | has("apkMaxBytes"))' >/dev/null || die "/api/v1/ui/config/schema failed"
 get_json "/api/v1/themes" | jq -e '.count >= 8 and (.themes | type == "array")' >/dev/null || die "/api/v1/themes failed"
 get_json "/api/v1/themes/schema" | jq -e '.activeTheme != "" and (.options.colors | type == "object")' >/dev/null || die "/api/v1/themes/schema failed"
+get_json "/api/v1/themes/assets" | jq -e '.count >= 0 and (.assets | type == "array")' >/dev/null || die "/api/v1/themes/assets failed"
 get_json "/api/v1/update/status" | jq -e '.currentVersion != "" and .repo != ""' >/dev/null || die "/api/v1/update/status failed"
 
 log "Checking MCP initialize, tools/list, and resources/list"
@@ -110,12 +112,12 @@ curl -fsS --max-time 5 -K "$TMP_CURL_CFG" \
   -H "Content-Type: application/json" \
   -H "X-Request-Id: ${RUN_ID}" \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
-  "${BASE_URL}/mcp" | jq -e '(.result.tools | length) >= 25' >/dev/null || die "MCP tools/list failed"
+  "${BASE_URL}/mcp" | jq -e '(.result.tools | length) >= 28' >/dev/null || die "MCP tools/list failed"
 
 curl -fsS --max-time 5 -K "$TMP_CURL_CFG" \
   -H "Content-Type: application/json" \
   -H "X-Request-Id: ${RUN_ID}" \
   -d '{"jsonrpc":"2.0","id":3,"method":"resources/list","params":{}}' \
-  "${BASE_URL}/mcp" | jq -e '(.result.resources | length) >= 7' >/dev/null || die "MCP resources/list failed"
+  "${BASE_URL}/mcp" | jq -e '(.result.resources | length) >= 8' >/dev/null || die "MCP resources/list failed"
 
 log "All smoke checks passed for ${BASE_URL}"

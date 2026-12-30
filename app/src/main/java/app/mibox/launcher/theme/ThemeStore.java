@@ -54,7 +54,7 @@ public final class ThemeStore {
                         + "  \"id\": \"sunset-glow\",\n"
                         + "  \"name\": \"Sunset Glow\",\n"
                         + "  \"description\": \"Warm twilight plum with coral-amber aurora wave\",\n"
-                        + "  \"extends\": \"navy\",\n"
+                        + "  \"extends\": \"aurora\",\n"
                         + "  \"colors\": {\n"
                         + "    \"bg\": \"#1A0B14\", \"bgMid\": \"#26101D\", \"bgDeep\": \"#321625\",\n"
                         + "    \"surface\": \"#220E19\", \"raised\": \"#311626\",\n"
@@ -62,14 +62,16 @@ public final class ThemeStore {
                         + "    \"brandStart\": \"#FFD166\", \"brandEnd\": \"#D94E4E\"\n"
                         + "  },\n"
                         + "  \"layout\": { \"cardRadiusDp\": 16, \"focusScale\": 1.07, \"cardColumns\": 6 },\n"
-                        + "  \"backdrop\": { \"style\": \"aurora\", \"showHearts\": true, \"ribbonIntensity\": 1.05 }\n"
+                        + "  \"backdrop\": { \"style\": \"aurora\", \"showHearts\": false, \"ribbonIntensity\": 1.05, \"watermarkAlpha\": 0.0 },\n"
+                        + "  \"branding\": { \"headerTitle\": \"Sunset\", \"appsTitle\": \"All apps\", \"settingsTitle\": \"Launcher Settings\", \"watermarkText\": \"\", \"badgeIcon\": \"home\" },\n"
+                        + "  \"splash\": { \"enabled\": true, \"style\": \"glow\", \"title\": \"Sunset\", \"subtitle\": \"\", \"showDemoTile\": false }\n"
                         + "}\n");
         writeIfAbsent(new File(dir, "nord-frost.json"),
                 "{\n"
                         + "  \"id\": \"nord-frost\",\n"
                         + "  \"name\": \"Nord Frost\",\n"
                         + "  \"description\": \"Polar night blue-grey with Arctic frost cyan focus rings\",\n"
-                        + "  \"extends\": \"navy\",\n"
+                        + "  \"extends\": \"midnight\",\n"
                         + "  \"colors\": {\n"
                         + "    \"bg\": \"#1D222C\", \"bgMid\": \"#242A36\", \"bgDeep\": \"#2E3440\",\n"
                         + "    \"surface\": \"#272D39\", \"raised\": \"#323A49\",\n"
@@ -77,7 +79,9 @@ public final class ThemeStore {
                         + "    \"accent\": \"#81A1C1\", \"ring\": \"#88C0D0\", \"onText\": \"#ECEFF4\"\n"
                         + "  },\n"
                         + "  \"layout\": { \"cardRadiusDp\": 12, \"focusScale\": 1.06, \"cardColumns\": 6 },\n"
-                        + "  \"backdrop\": { \"style\": \"minimal\", \"showHearts\": false, \"ribbonIntensity\": 0.85 }\n"
+                        + "  \"backdrop\": { \"style\": \"minimal\", \"showHearts\": false, \"ribbonIntensity\": 0.85, \"watermarkAlpha\": 0.0 },\n"
+                        + "  \"branding\": { \"headerTitle\": \"Nord\", \"appsTitle\": \"Apps\", \"settingsTitle\": \"Settings\", \"watermarkText\": \"\", \"badgeIcon\": \"none\" },\n"
+                        + "  \"splash\": { \"enabled\": true, \"style\": \"minimal\", \"title\": \"Nord\", \"subtitle\": \"\", \"showDemoTile\": false }\n"
                         + "}\n");
     }
 

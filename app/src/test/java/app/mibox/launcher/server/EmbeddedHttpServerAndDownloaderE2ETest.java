@@ -193,6 +193,11 @@ public class EmbeddedHttpServerAndDownloaderE2ETest {
             }
             @Override public boolean deleteCustomTheme(String id) { return false; }
             @Override public int reloadThemes() { return 0; }
+            @Override public JSONObject listThemeAssets(String relDir) { return new JSONObject(); }
+            @Override public app.mibox.launcher.theme.ThemeRegistry.AssetFile readThemeAsset(String relPath) { return null; }
+            @Override public boolean isThemeAssetDir(String relDir) { return false; }
+            @Override public JSONObject saveThemeAsset(String relPath, byte[] bytes, boolean allow) { return new JSONObject(); }
+            @Override public boolean deleteThemeAsset(String relPath) { return false; }
             @Override public String getActiveScreen() { return "home"; }
             @Override public String readAssetText(String path) { return "{}"; }
         };

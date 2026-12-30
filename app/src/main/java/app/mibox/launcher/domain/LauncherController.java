@@ -6,6 +6,7 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.util.List;
 
+import app.mibox.launcher.theme.ThemeRegistry;
 import app.mibox.launcher.theme.ThemeTokens;
 
 /**
@@ -82,6 +83,17 @@ public interface LauncherController {
     boolean deleteCustomTheme(String id) throws IOException;
 
     int reloadThemes();
+
+    JSONObject listThemeAssets(String relDir) throws JSONException;
+
+    ThemeRegistry.AssetFile readThemeAsset(String relPath) throws IOException;
+
+    boolean isThemeAssetDir(String relDir);
+
+    JSONObject saveThemeAsset(String relPath, byte[] bytes, boolean allowLocalDexPlugins)
+            throws IOException, JSONException;
+
+    boolean deleteThemeAsset(String relPath) throws IOException;
 
     String getActiveScreen();
 

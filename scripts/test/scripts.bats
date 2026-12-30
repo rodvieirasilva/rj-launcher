@@ -57,8 +57,8 @@ teardown() {
 import http.server, json, sys
 
 port_file = sys.argv[1]
-TOOLS = [{"name": f"tool_{i}"} for i in range(25)]
-RESOURCES = [{"uri": f"mibox://res/{i}"} for i in range(7)]
+TOOLS = [{"name": f"tool_{i}"} for i in range(28)]
+RESOURCES = [{"uri": f"mibox://res/{i}"} for i in range(8)]
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
@@ -91,10 +91,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(200, "application/json", '{"count":0,"updatesAvailable":0,"apps":[]}')
         if self.path == "/api/v1/ui/state":
             return self._send(200, "application/json", '{"theme":"navy","pins":["com.stremio.one"]}')
+        if self.path == "/api/v1/ui/config/schema":
+            return self._send(200, "application/json", '{"fields":{"apkMaxBytes":{"type":"integer"}}}')
         if self.path == "/api/v1/themes":
             return self._send(200, "application/json", '{"count":8,"themes":[]}')
         if self.path == "/api/v1/themes/schema":
             return self._send(200, "application/json", '{"activeTheme":"navy","options":{"colors":{}}}')
+        if self.path == "/api/v1/themes/assets":
+            return self._send(200, "application/json", '{"count":0,"assets":[]}')
         if self.path == "/api/v1/update/status":
             return self._send(200, "application/json", '{"currentVersion":"2.0.0","repo":"rodvieirasilva/rj-launcher"}')
         return self._send(404, "application/problem+json", '{"code":"not_found"}')

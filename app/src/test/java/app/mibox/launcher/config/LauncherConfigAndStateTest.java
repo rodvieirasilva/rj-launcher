@@ -80,8 +80,13 @@ public class LauncherConfigAndStateTest {
                 .put("theme", "midnight")
                 .put("splashEnabled", false)
                 .put("splashDurationMs", 2500)
+                .put("splashTitle", "Cinema TV")
+                .put("splashSubtitle", "Living Room")
                 .put("showClock", false)
-                .put("watermarkText", "RJ TV")
+                .put("headerTitle", "Cinema")
+                .put("appsTitle", "My Apps")
+                .put("settingsTitle", "TV Settings")
+                .put("watermarkText", "")
                 .put("shelfScale", 1.1)
                 .put("logLevel", "debug")
                 .put("otlpEnabled", true)
@@ -153,6 +158,82 @@ public class LauncherConfigAndStateTest {
         Pins.Pin dynamic = Pins.forPackage("com.netflix.ninja");
         assertEquals("Ninja", dynamic.label);
         assertEquals("NI", dynamic.monogram);
+    }
+
+    @Test
+    public void operationalLimitsAndTimeoutsAreConfigurableValidatedAndPersisted() throws Exception {
+        LauncherState state = new LauncherState(LauncherConfig.builder().build(), null);
+        JSONObject patch = new JSONObject()
+                .put("apiPort", 9090)
+                .put("httpSocketTimeoutMs", 15000)
+                .put("httpWorkerThreads", 6)
+                .put("httpMaxQueue", 32)
+                .put("httpMaxBodyBytes", 512 * 1024)
+                .put("apkMaxBytes", 200L * 1024L * 1024L)
+                .put("apkConnectTimeoutMs", 12000)
+                .put("apkReadTimeoutMs", 45000)
+                .put("apkMaxRedirects", 8)
+                .put("updateApiBaseUrl", "https://api.github.com")
+                .put("updateConnectTimeoutMs", 9000)
+                .put("updateReadTimeoutMs", 15000)
+                .put("updateMaxRedirects", 4)
+                .put("otlpConnectTimeoutMs", 7000)
+                .put("otlpReadTimeoutMs", 14000)
+                .put("otlpMaxBackoffSec", 600)
+                .put("maxAssetUploadBytes", 12 * 1024 * 1024)
+                .put("maxPluginUploadBytes", 4 * 1024 * 1024)
+                .put("maxApps", 180)
+                .put("maxPins", 12)
+                .put("maxHidden", 250)
+                .put("mediaMaxWidth", 2560)
+                .put("mediaMaxHeight", 1440);
+        LauncherConfig updated = state.applyConfigPatch(patch);
+
+        assertEquals(9090, updated.apiPort);
+        assertEquals(15000, updated.httpSocketTimeoutMs);
+        assertEquals(6, updated.httpWorkerThreads);
+        assertEquals(32, updated.httpMaxQueue);
+        assertEquals(512 * 1024, updated.httpMaxBodyBytes);
+        assertEquals(200L * 1024L * 1024L, updated.apkMaxBytes);
+        assertEquals(12000, updated.apkConnectTimeoutMs);
+        assertEquals(45000, updated.apkReadTimeoutMs);
+        assertEquals(8, updated.apkMaxRedirects);
+        assertEquals(9000, updated.updateConnectTimeoutMs);
+        assertEquals(15000, updated.updateReadTimeoutMs);
+        assertEquals(4, updated.updateMaxRedirects);
+        assertEquals(7000, updated.otlpConnectTimeoutMs);
+        assertEquals(14000, updated.otlpReadTimeoutMs);
+        assertEquals(600, updated.otlpMaxBackoffSec);
+        assertEquals(12 * 1024 * 1024, updated.maxAssetUploadBytes);
+        assertEquals(4 * 1024 * 1024, updated.maxPluginUploadBytes);
+        assertEquals(180, updated.maxApps);
+        assertEquals(12, updated.maxPins);
+        assertEquals(250, updated.maxHidden);
+        assertEquals(2560, updated.mediaMaxWidth);
+        assertEquals(1440, updated.mediaMaxHeight);
+
+        // Storage round-trip preserves every operational limit
+        LauncherConfig reloaded = LauncherConfig.fromStorageJson(
+                updated.toStorageJson(), LauncherConfig.builder().build());
+        assertEquals(updated.apkMaxBytes, reloaded.apkMaxBytes);
+        assertEquals(updated.apkReadTimeoutMs, reloaded.apkReadTimeoutMs);
+        assertEquals(updated.httpWorkerThreads, reloaded.httpWorkerThreads);
+        assertEquals(updated.maxAssetUploadBytes, reloaded.maxAssetUploadBytes);
+        assertEquals(updated.mediaMaxWidth, reloaded.mediaMaxWidth);
+
+        // Config schema exposes current values, bounds, and defaults
+        JSONObject schema = state.toConfigSchemaJson();
+        assertEquals("PUT /api/v1/ui/config", schema.getString("updateEndpoint"));
+        assertTrue(schema.getJSONObject("fields").has("apkMaxBytes"));
+        assertTrue(schema.getJSONObject("fields").has("httpWorkerThreads"));
+        assertTrue(schema.getJSONObject("fields").has("maxAssetUploadBytes"));
+
+        // Out-of-range operational values fail fast
+        expectIllegalArg(() -> state.applyConfigPatch(new JSONObject("{\"apiPort\":80}")));
+        expectIllegalArg(() -> state.applyConfigPatch(new JSONObject("{\"apkMaxBytes\":100}")));
+        expectIllegalArg(() -> state.applyConfigPatch(new JSONObject("{\"apkMaxRedirects\":99}")));
+        expectIllegalArg(() -> state.applyConfigPatch(new JSONObject("{\"httpWorkerThreads\":0}")));
+        expectIllegalArg(() -> state.applyConfigPatch(new JSONObject("{\"updateApiBaseUrl\":\"http://insecure.example\"}")));
     }
 
     private interface ThrowingRunnable {

@@ -203,8 +203,8 @@ public class FullStackLauncherE2ETest {
                 "2.0.0", 2, "abc1234", "2026-12-30T11:00:00Z", "https://github.com/rodvieirasilva/rj-launcher");
         ApiRouter router = new ApiRouter(state, controller, build, metrics, "2026-12-30T11:00:00Z");
 
-        // Server B: Real NanoHTTPD EmbeddedHttpServer
-        launcherServer = new EmbeddedHttpServer("127.0.0.1", 0, router);
+        // Server B: Real NanoHTTPD EmbeddedHttpServer backed by live state::getConfig
+        launcherServer = new EmbeddedHttpServer("127.0.0.1", 0, router, state::getConfig);
         launcherServer.start();
         int boundPort = launcherServer.getBoundPort();
         String base = "http://127.0.0.1:" + boundPort;
@@ -225,6 +225,8 @@ public class FullStackLauncherE2ETest {
         assertEquals("3.1.0", spec.getString("openapi"));
         assertTrue(spec.getJSONObject("paths").has("/api/v1/themes/{id}"));
         assertTrue(spec.getJSONObject("paths").has("/api/v1/themes/schema"));
+        assertTrue(spec.getJSONObject("paths").has("/api/v1/themes/assets"));
+        assertTrue(spec.getJSONObject("paths").has("/api/v1/themes/assets/{path}"));
         assertTrue(spec.getJSONObject("paths").has("/api/v1/apps/updates/check"));
         assertTrue(spec.getJSONObject("paths").has("/api/v1/update/install"));
 
@@ -253,12 +255,19 @@ public class FullStackLauncherE2ETest {
         assertEquals(400, badJson.status);
         assertEquals("invalid_json", new JSONObject(badJson.body).getString("code"));
 
-        // 3. Full REST state mutation + OTLP credential exfiltration guard
+        // 3. Full REST state mutation + live operational config + OTLP credential exfiltration guard
+        HttpResult cfgSchemaResp = request("GET", base + "/api/v1/ui/config/schema", null, TOKEN, null, null);
+        assertEquals(200, cfgSchemaResp.status);
+        assertTrue(new JSONObject(cfgSchemaResp.body).getJSONObject("fields").has("apkMaxBytes"));
+
         HttpResult cfgResp = request("PUT", base + "/api/v1/ui/config",
-                "{\"theme\":\"tokyo-night\",\"otlpEndpoint\":\"https://other.homelab.local/metrics\"}",
+                "{\"theme\":\"tokyo-night\",\"apkMaxBytes\":209715200,\"apkReadTimeoutMs\":45000,"
+                        + "\"httpMaxBodyBytes\":524288,\"otlpEndpoint\":\"https://other.homelab.local/metrics\"}",
                 TOKEN, null, "application/json");
         assertEquals(200, cfgResp.status);
         assertEquals("tokyo-night", persisted.get().theme);
+        assertEquals(209715200L, persisted.get().apkMaxBytes);
+        assertEquals(524288, persisted.get().httpMaxBodyBytes);
         assertFalse(persisted.get().hasOtlpCredentials());
 
         // 4. Device-folder Theme Engine + Hot Reload E2E (drop file -> REST reload -> MCP set_theme -> upsert -> delete)
@@ -288,6 +297,75 @@ public class FullStackLauncherE2ETest {
         JSONObject resolved = new JSONObject(themesCat.body).getJSONObject("resolved");
         assertEquals("#FF8800", resolved.getJSONObject("colors").getString("accent"));
         assertEquals(18.0, resolved.getJSONObject("layout").getDouble("cardRadiusDp"), 0.01);
+
+        // 4b. Full HTTP file upload, download, folder listing & opt-in .dex plugin over real NanoHTTPD TCP socket
+        byte[] fakePng = new byte[]{
+                (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+                0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52
+        };
+        byte[] fakeGif = new byte[]{
+                'G', 'I', 'F', '8', '9', 'a', 0x01, 0x00, 0x01, 0x00, 0x00, 0x00
+        };
+        byte[] fakeDex = new byte[]{'d', 'e', 'x', '\n', '0', '3', '5', 0, 1, 2, 3, 4};
+
+        HttpResult upBg = requestBytes("PUT", base + "/api/v1/themes/assets/wallpapers/bg.png",
+                fakePng, TOKEN, "image/png");
+        assertEquals(200, upBg.status);
+        HttpResult upGif = requestBytes("PUT", base + "/api/v1/themes/assets/splash/intro.gif",
+                fakeGif, TOKEN, "image/gif");
+        assertEquals(200, upGif.status);
+        // .dex blocked with 403 while allowLocalDexPlugins is false
+        assertEquals(403, requestBytes("PUT", base + "/api/v1/themes/assets/plugins/starfield.dex",
+                fakeDex, TOKEN, "application/octet-stream").status);
+
+        // Opt in over HTTP and upload .dex without USB/ADB
+        assertEquals(200, request("PUT", base + "/api/v1/ui/config",
+                "{\"allowLocalDexPlugins\":true}", TOKEN, null, "application/json").status);
+        HttpResult upDex = requestBytes("PUT", base + "/api/v1/themes/assets/plugins/starfield.dex",
+                fakeDex, TOKEN, "application/octet-stream");
+        assertEquals(200, upDex.status);
+        assertEquals(sha256Hex(fakeDex), new JSONObject(upDex.body).getString("sha256"));
+
+        // Download raw bytes back from TV over HTTP
+        byte[] downloadedPng = downloadRawBytes(base + "/api/v1/themes/assets/wallpapers/bg.png", TOKEN);
+        assertEquals(fakePng.length, downloadedPng.length);
+        assertEquals(sha256Hex(fakePng), sha256Hex(downloadedPng));
+
+        // Browse root & subfolders over HTTP (?dir= and path)
+        HttpResult assetsRoot = request("GET", base + "/api/v1/themes/assets", null, TOKEN, null, null);
+        assertEquals(200, assetsRoot.status);
+        assertTrue(new JSONObject(assetsRoot.body).getJSONArray("entries").length() >= 3);
+
+        HttpResult wallpapersDir = request("GET", base + "/api/v1/themes/assets?dir=wallpapers", null, TOKEN, null, null);
+        assertEquals(200, wallpapersDir.status);
+        assertEquals(1, new JSONObject(wallpapersDir.body).getInt("count"));
+        assertEquals("wallpapers/bg.png", new JSONObject(wallpapersDir.body)
+                .getJSONArray("entries").getJSONObject(0).getString("path"));
+
+        HttpResult pluginsDir = request("GET", base + "/api/v1/themes/assets/plugins", null, TOKEN, null, null);
+        assertEquals(200, pluginsDir.status);
+        assertEquals(1, new JSONObject(pluginsDir.body).getInt("count"));
+
+        String patchPayload = "{\"backdrop\":{\"image\":\"wallpapers/bg.png\",\"imageOpacity\":0.4},"
+                + "\"splash\":{\"style\":\"media\",\"media\":\"splash/intro.gif\"}}";
+        assertEquals(200, rawHttpStatus(boundPort,
+                "PATCH /api/v1/themes/current HTTP/1.1\r\n"
+                        + "Host: 127.0.0.1\r\n"
+                        + "Authorization: Bearer " + TOKEN + "\r\n"
+                        + "Content-Type: application/json\r\n"
+                        + "Content-Length: " + patchPayload.length() + "\r\n\r\n"
+                        + patchPayload));
+        HttpResult mediaPatch = request("POST", base + "/api/v1/themes/current/edit",
+                patchPayload, TOKEN, null, "application/json");
+        assertEquals(200, mediaPatch.status);
+        JSONObject mediaResolved = new JSONObject(mediaPatch.body).getJSONObject("resolved");
+        assertEquals("wallpapers/bg.png", mediaResolved.getJSONObject("backdrop").getString("image"));
+        assertEquals("media", mediaResolved.getJSONObject("splash").getString("style"));
+        assertEquals("splash/intro.gif", mediaResolved.getJSONObject("splash").getString("media"));
+
+        HttpResult delBg = request("DELETE", base + "/api/v1/themes/assets/wallpapers/bg.png",
+                null, TOKEN, null, null);
+        assertEquals(200, delBg.status);
 
         // 5. Two-server Auto-Update E2E (REST check -> MCP resource read -> MCP install -> verified APK download)
         HttpResult checkResp = request("POST", base + "/api/v1/update/check", "{}", TOKEN, null, "application/json");
@@ -377,6 +455,52 @@ public class FullStackLauncherE2ETest {
         return new HttpResult(code, respBody, respReqId);
     }
 
+    private static HttpResult requestBytes(
+            String method,
+            String url,
+            byte[] body,
+            String token,
+            String contentType) throws IOException {
+        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+        conn.setRequestMethod(method);
+        conn.setConnectTimeout(3000);
+        conn.setReadTimeout(3000);
+        if (token != null) conn.setRequestProperty("Authorization", "Bearer " + token);
+        if (contentType != null) conn.setRequestProperty("Content-Type", contentType);
+        if (body != null) {
+            conn.setDoOutput(true);
+            conn.setFixedLengthStreamingMode(body.length);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(body);
+            }
+        }
+        int code = conn.getResponseCode();
+        InputStream stream = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+        String respBody = stream != null ? readAll(stream) : "";
+        String respReqId = conn.getHeaderField("X-Request-Id");
+        conn.disconnect();
+        return new HttpResult(code, respBody, respReqId);
+    }
+
+    private static byte[] downloadRawBytes(String url, String token) throws IOException {
+        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+        conn.setRequestMethod("GET");
+        conn.setConnectTimeout(3000);
+        conn.setReadTimeout(3000);
+        if (token != null) conn.setRequestProperty("Authorization", "Bearer " + token);
+        int code = conn.getResponseCode();
+        assertEquals(200, code);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (InputStream in = conn.getInputStream()) {
+            byte[] buf = new byte[1024];
+            int n;
+            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+        } finally {
+            conn.disconnect();
+        }
+        return out.toByteArray();
+    }
+
     private static String readAll(InputStream in) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[1024];
@@ -458,6 +582,28 @@ public class FullStackLauncherE2ETest {
             return themes.deleteCustomTheme(id);
         }
         @Override public int reloadThemes() { return themes.reloadFromDisk(); }
+        @Override public JSONObject listThemeAssets(String relDir) throws JSONException {
+            return themes.listFolderJson(relDir, state.getConfig().allowLocalDexPlugins);
+        }
+        @Override public ThemeRegistry.AssetFile readThemeAsset(String relPath) throws IOException {
+            return themes.readThemeFile(relPath);
+        }
+        @Override public boolean isThemeAssetDir(String relDir) {
+            return themes.isExistingDirectory(relDir);
+        }
+        @Override public JSONObject saveThemeAsset(String relPath, byte[] bytes, boolean allowLocalDexPlugins)
+                throws IOException, JSONException {
+            ThemeRegistry.AssetSaveResult saved = themes.saveThemeFile(relPath, bytes, allowLocalDexPlugins);
+            return new JSONObject()
+                    .put("ok", true)
+                    .put("path", saved.path)
+                    .put("bytes", saved.bytes)
+                    .put("sha256", saved.sha256)
+                    .put("contentType", saved.contentType);
+        }
+        @Override public boolean deleteThemeAsset(String relPath) throws IOException {
+            return themes.deleteThemeFile(relPath);
+        }
         @Override public String getActiveScreen() { return "home"; }
         @Override public String readAssetText(String path) { return "# RJ Super Launcher\n"; }
     }

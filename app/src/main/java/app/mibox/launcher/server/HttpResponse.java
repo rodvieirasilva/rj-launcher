@@ -56,6 +56,13 @@ public final class HttpResponse {
         return new HttpResponse(status, contentType, bytes, null);
     }
 
+    public static HttpResponse bytes(int status, String contentType, byte[] data) {
+        return new HttpResponse(status,
+                contentType != null ? contentType : "application/octet-stream",
+                data != null ? data : new byte[0],
+                null);
+    }
+
     public static HttpResponse noContent() {
         return new HttpResponse(204, "text/plain; charset=utf-8", new byte[0], null);
     }

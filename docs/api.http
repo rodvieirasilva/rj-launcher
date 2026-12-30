@@ -97,7 +97,15 @@ Content-Type: application/json
   "hidden": []
 }
 
-### Update UI & telemetry preferences
+### Get Current Runtime Config
+GET {{baseUrl}}/api/v1/ui/config
+Authorization: Bearer {{token}}
+
+### Get Live Config Schema (all operational timeouts, caps, and UI options with bounds)
+GET {{baseUrl}}/api/v1/ui/config/schema
+Authorization: Bearer {{token}}
+
+### Update UI, Server, Downloader, Updater & Telemetry Preferences (Live-Reloaded)
 PUT {{baseUrl}}/api/v1/ui/config
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -109,7 +117,13 @@ Content-Type: application/json
   "showClock": true,
   "watermarkText": "R♥J",
   "shelfScale": 1.0,
-  "otlpIntervalSec": 60
+  "otlpIntervalSec": 60,
+  "apkMaxBytes": 209715200,
+  "apkConnectTimeoutMs": 12000,
+  "apkReadTimeoutMs": 45000,
+  "apkMaxRedirects": 5,
+  "httpWorkerThreads": 4,
+  "maxAssetUploadBytes": 12582912
 }
 
 ### Display TV Notification Toast
@@ -187,6 +201,39 @@ POST {{baseUrl}}/api/v1/themes/reload
 Authorization: Bearer {{token}}
 
 {}
+
+### List Root themes/ Folder Contents (files & subfolders)
+GET {{baseUrl}}/api/v1/themes/assets
+Authorization: Bearer {{token}}
+
+### List a Specific Subfolder Inside themes/ (e.g. wallpapers, splash, plugins)
+GET {{baseUrl}}/api/v1/themes/assets?dir=wallpapers
+Authorization: Bearer {{token}}
+
+### Download a File Back From the TV (or List a Subfolder)
+GET {{baseUrl}}/api/v1/themes/assets/wallpapers/cinema.jpg
+Authorization: Bearer {{token}}
+
+### Configure Custom Wallpaper & Animated GIF Splash (after uploading via PUT /api/v1/themes/assets/{path})
+PATCH {{baseUrl}}/api/v1/themes/current
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "backdrop": {
+    "image": "wallpapers/cinema.jpg",
+    "imageOpacity": 0.35,
+    "imageScaleType": "crop"
+  },
+  "splash": {
+    "enabled": true,
+    "style": "media",
+    "media": "splash/intro.gif",
+    "mediaScaleType": "fit",
+    "title": "Cinema",
+    "subtitle": "Android TV"
+  }
+}
 
 ### MCP Initialize
 POST {{baseUrl}}/mcp

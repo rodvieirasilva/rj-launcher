@@ -30,9 +30,6 @@ public final class OtlpReporter {
     }
 
     private static final String TAG = "OtlpReporter";
-    private static final int CONNECT_TIMEOUT_MS = 8000;
-    private static final int READ_TIMEOUT_MS = 10000;
-    private static final int MAX_BACKOFF_SEC = 300;
 
     static {
         try {
@@ -127,7 +124,7 @@ public final class OtlpReporter {
         long nextDelay = cfg.otlpIntervalSec;
         if (consecutiveFailures > 0) {
             long exp = (long) cfg.otlpIntervalSec * (1L << Math.min(consecutiveFailures, 4));
-            nextDelay = Math.min(MAX_BACKOFF_SEC, exp);
+            nextDelay = Math.min(cfg.otlpMaxBackoffSec, exp);
         }
         scheduleNext(nextDelay);
     }
@@ -152,8 +149,8 @@ public final class OtlpReporter {
             URL url = new URL(cfg.otlpEndpoint);
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");
-            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            conn.setReadTimeout(READ_TIMEOUT_MS);
+            conn.setConnectTimeout(cfg.otlpConnectTimeoutMs);
+            conn.setReadTimeout(cfg.otlpReadTimeoutMs);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json");
             if (!cfg.otlpHostHeader.isEmpty()) {

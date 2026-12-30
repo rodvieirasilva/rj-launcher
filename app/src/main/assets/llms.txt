@@ -18,17 +18,23 @@ Optional Bearer token via `Authorization: Bearer <token>` when configured in lau
 - POST /api/v1/apps/install         {"url":"https://example.com/app.apk","sha256":"optional"}
 - POST /api/v1/apps/uninstall       {"packageName":"com.example.app"}
 - GET  /api/v1/ui/state
+- GET  /api/v1/ui/config            Current redacted runtime configuration (UI, server, downloader, updater, OTLP, asset limits)
+- GET  /api/v1/ui/config/schema     Schema of every live-configurable setting with types, min/max bounds, defaults, and current values
 - PUT  /api/v1/ui/pins              {"pins":["com.stremio.one","org.smarttube.stable","app.tiviate"]}
 - POST /api/v1/ui/pins/add          {"packageName":"com.example.app","index":0}
 - DELETE /api/v1/ui/pins/{pkg}
 - PUT  /api/v1/ui/hidden            {"hidden":["com.example.bloat"]}
-- PUT  /api/v1/ui/config            {"theme":"tokyo-night","themeOverrides":{"colors":{"accent":"#FF79C6"},"backdrop":{"style":"aurora","showHearts":false}},"splashEnabled":true,"showClock":true,"watermarkText":"R♥J"}
+- PUT  /api/v1/ui/config            Patch any UI, theme, splash, HTTP server, APK downloader, updater, OTLP, or asset limit setting (live-reloads immediately)
 - POST /api/v1/ui/toast             {"title":"Homelab","message":"Backup completed","durationMs":5000}
 - POST /api/v1/ui/home
-- GET  /api/v1/themes               List all built-in + device-folder themes, resolved tokens, and folder paths
-- GET  /api/v1/themes/schema        AI theme handbook: active theme + all editable colors/layout/backdrop options & examples
+- GET  /api/v1/themes               List all built-in + device-folder themes, resolved tokens, available assets, and folder paths
+- GET  /api/v1/themes/schema        AI theme handbook: active theme + all editable colors/layout/backdrop/branding/splash options, available assets & examples
 - GET  /api/v1/themes/current       Get current active theme, live overrides, and resolved tokens
-- PATCH /api/v1/themes/current      Live-edit current theme (deep-merges colors/layout/backdrop + hot-reload; supports saveAs)
+- PATCH /api/v1/themes/current      Live-edit current theme (deep-merges colors/layout/backdrop/branding/splash + hot-reload; supports saveAs)
+- GET  /api/v1/themes/assets        List files & subfolders in device themes/ folder (supports ?dir=wallpapers|splash|plugins)
+- GET  /api/v1/themes/assets/{path} Download raw file (PNG/JPG/WebP/GIF/JSON/DEX/JAR) or list subfolder contents
+- PUT  /api/v1/themes/assets/{path} Upload/save file over HTTP (PNG/JPG/WebP/GIF/JSON max 8 MB; .dex/.jar max 2 MB when allowLocalDexPlugins=true) & hot-reload TV
+- DELETE /api/v1/themes/assets/{path} Delete a file from the device themes/ folder & hot-reload TV
 - GET  /api/v1/themes/{id}          Get full Design System tokens for a theme
 - PUT  /api/v1/themes/{id}          Create/update custom JSON theme in device themes/ folder (optional activate:true for hot-reload)
 - DELETE /api/v1/themes/{id}        Delete a custom folder theme
@@ -42,8 +48,8 @@ Optional Bearer token via `Authorization: Bearer <token>` when configured in lau
 - POST /api/v1/update/check
 - POST /api/v1/update/install       {"force":false}
 
-## MCP Tools (25)
-list_apps, launch_app, install_apk, uninstall_app, set_pins, hide_apps, get_ui_state, update_ui_config, show_tv_notification, get_device_status, return_home, push_telemetry_now, check_for_update, install_update, list_managed_app_updates, configure_managed_app_updates, check_managed_app_updates, install_managed_app_update, list_themes, get_theme_schema, edit_current_theme, set_theme, upsert_custom_theme, delete_custom_theme, reload_themes
+## MCP Tools (28)
+list_apps, launch_app, install_apk, uninstall_app, set_pins, hide_apps, get_ui_state, get_config_schema, update_ui_config, show_tv_notification, get_device_status, return_home, push_telemetry_now, check_for_update, install_update, list_managed_app_updates, configure_managed_app_updates, check_managed_app_updates, install_managed_app_update, list_themes, get_theme_schema, edit_current_theme, set_theme, upsert_custom_theme, delete_custom_theme, reload_themes, list_theme_assets, delete_theme_asset
 
-## MCP Resources (7)
-mibox://device/status, mibox://apps/installed, mibox://ui/state, mibox://update/status, mibox://themes, mibox://themes/schema, mibox://apps/updates
+## MCP Resources (8)
+mibox://device/status, mibox://apps/installed, mibox://ui/state, mibox://ui/config/schema, mibox://update/status, mibox://themes, mibox://themes/schema, mibox://apps/updates

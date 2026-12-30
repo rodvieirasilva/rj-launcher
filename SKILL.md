@@ -52,9 +52,9 @@ curl -fsS -X POST "${AUTH_HDR[@]}" -H 'Content-Type: application/json' \
 # Inspect current active theme + all editable colors/layout/backdrop options (AI theme handbook)
 curl -fsS "${AUTH_HDR[@]}" "$RJ_LAUNCHER_URL/api/v1/themes/schema"
 
-# Live-edit current theme (deep-merges edits & hot-reloads TV; add "saveAs":"my-theme" to persist to folder)
+# Live-edit current theme (deep-merges colors/layout/backdrop/branding/splash & hot-reloads TV; add "saveAs":"my-theme" to persist to folder)
 curl -fsS -X PATCH "${AUTH_HDR[@]}" -H 'Content-Type: application/json' \
-  -d '{"colors":{"accent":"#FF7A59","ring":"#FFD166"},"backdrop":{"style":"aurora","showHearts":false}}' \
+  -d '{"colors":{"accent":"#FF7A59","ring":"#FFD166"},"backdrop":{"style":"aurora","showHearts":false},"branding":{"headerTitle":"Living Room","appsTitle":"Apps","badgeIcon":"home"},"splash":{"style":"glow","title":"Living Room","subtitle":"Android TV"}}' \
   "$RJ_LAUNCHER_URL/api/v1/themes/current"
 
 # List all built-in + custom device-folder themes & Design System tokens
@@ -72,6 +72,34 @@ curl -fsS -X PUT "${AUTH_HDR[@]}" -H 'Content-Type: application/json' \
 
 # Rescan device themes/ folder (/sdcard/Android/data/app.mibox.launcher/files/themes/) & hot-reload
 curl -fsS -X POST "${AUTH_HDR[@]}" "$RJ_LAUNCHER_URL/api/v1/themes/reload"
+
+# Browse themes/ root or any subfolder (wallpapers, splash, plugins) over HTTP
+curl -fsS "${AUTH_HDR[@]}" "$RJ_LAUNCHER_URL/api/v1/themes/assets"
+curl -fsS "${AUTH_HDR[@]}" "$RJ_LAUNCHER_URL/api/v1/themes/assets?dir=wallpapers"
+
+# Upload wallpaper, animated GIF splash, or custom JSON theme over HTTP (no USB/ADB needed)
+curl -fsS -X PUT "${AUTH_HDR[@]}" -H 'Content-Type: image/jpeg' --data-binary @wallpaper.jpg \
+  "$RJ_LAUNCHER_URL/api/v1/themes/assets/wallpapers/cinema.jpg"
+curl -fsS -X PUT "${AUTH_HDR[@]}" -H 'Content-Type: image/gif' --data-binary @intro.gif \
+  "$RJ_LAUNCHER_URL/api/v1/themes/assets/splash/intro.gif"
+
+# Download/retrieve any file back from the TV over HTTP
+curl -fsS "${AUTH_HDR[@]}" -o downloaded-cinema.jpg \
+  "$RJ_LAUNCHER_URL/api/v1/themes/assets/wallpapers/cinema.jpg"
+
+# Activate custom wallpaper + GIF splash live
+curl -fsS -X PATCH "${AUTH_HDR[@]}" -H 'Content-Type: application/json' \
+  -d '{"backdrop":{"image":"wallpapers/cinema.jpg","imageOpacity":0.35,"imageScaleType":"crop"},"splash":{"enabled":true,"style":"media","media":"splash/intro.gif","mediaScaleType":"fit","title":"Cinema","subtitle":"Android TV"}}' \
+  "$RJ_LAUNCHER_URL/api/v1/themes/current"
+
+# Opt-in custom .dex/.jar SplashPlugin upload over HTTP (returns sha256 for pinning!)
+curl -fsS -X PUT "${AUTH_HDR[@]}" -H 'Content-Type: application/json' \
+  -d '{"allowLocalDexPlugins":true}' "$RJ_LAUNCHER_URL/api/v1/ui/config"
+curl -fsS -X PUT "${AUTH_HDR[@]}" -H 'Content-Type: application/octet-stream' --data-binary @starfield.dex \
+  "$RJ_LAUNCHER_URL/api/v1/themes/assets/plugins/starfield.dex"
+
+# Delete a file from the device themes/ folder
+curl -fsS -X DELETE "${AUTH_HDR[@]}" "$RJ_LAUNCHER_URL/api/v1/themes/assets/wallpapers/cinema.jpg"
 
 # Check & install SHA-256 verified GitHub Releases self-update
 curl -fsS -X POST "${AUTH_HDR[@]}" "$RJ_LAUNCHER_URL/api/v1/update/check"
@@ -95,8 +123,8 @@ curl -fsS -X POST "${AUTH_HDR[@]}" "$RJ_LAUNCHER_URL/api/v1/telemetry/push"
 ## Optional MCP Mode (`POST /mcp`)
 
 If an MCP client is configured directly against `$RJ_LAUNCHER_URL/mcp` (Streamable HTTP JSON-RPC 2.0):
-- **Tools (25)**: `list_apps`, `launch_app`, `install_apk`, `uninstall_app`, `set_pins`, `hide_apps`, `get_ui_state`, `update_ui_config`, `show_tv_notification`, `get_device_status`, `return_home`, `push_telemetry_now`, `check_for_update`, `install_update`, `list_managed_app_updates`, `configure_managed_app_updates`, `check_managed_app_updates`, `install_managed_app_update`, `list_themes`, `get_theme_schema`, `edit_current_theme`, `set_theme`, `upsert_custom_theme`, `delete_custom_theme`, `reload_themes`.
-- **Resources (7)**: `mibox://device/status`, `mibox://apps/installed`, `mibox://ui/state`, `mibox://update/status`, `mibox://themes`, `mibox://themes/schema`, `mibox://apps/updates`.
+- **Tools (28)**: `list_apps`, `launch_app`, `install_apk`, `uninstall_app`, `set_pins`, `hide_apps`, `get_ui_state`, `get_config_schema`, `update_ui_config`, `show_tv_notification`, `get_device_status`, `return_home`, `push_telemetry_now`, `check_for_update`, `install_update`, `list_managed_app_updates`, `configure_managed_app_updates`, `check_managed_app_updates`, `install_managed_app_update`, `list_themes`, `get_theme_schema`, `edit_current_theme`, `set_theme`, `upsert_custom_theme`, `delete_custom_theme`, `reload_themes`, `list_theme_assets`, `delete_theme_asset`.
+- **Resources (8)**: `mibox://device/status`, `mibox://apps/installed`, `mibox://ui/state`, `mibox://ui/config/schema`, `mibox://update/status`, `mibox://themes`, `mibox://themes/schema`, `mibox://apps/updates`.
 
 ## Error Handling & Security
 - REST errors return RFC 9457 Problem Details (`application/problem+json`) with `code`, `title`, `status`, and `detail`.

@@ -141,25 +141,57 @@ public final class McpHandler {
                                 .put("items", new JSONObject().put("type", "string"))
                                 .put("description", "Android package names to hide")),
                         new String[]{"hidden"}), false, false, true));
-        tools.put(tool("get_ui_state", "Get current pinned apps, hidden apps, UI theme/splash/clock config, and telemetry status.",
+        tools.put(tool("get_ui_state", "Get current pinned apps, hidden apps, full live runtime/UI/server/downloader/updater/telemetry config, and telemetry status.",
                 objSchema(new JSONObject(), null), true, false, true));
-        tools.put(tool("update_ui_config", "Update launcher UI preferences (theme, themeOverrides, splash, clock, watermark, shelfScale), OpenObserve OTLP settings, or GitHub auto-update settings (hot-reloads TV live).",
+        tools.put(tool("get_config_schema", "Inspect every live-configurable setting (HTTP server, APK downloader, GitHub updater, OTLP telemetry, asset limits, UI/shelves, titles, splash) with types, min/max bounds, defaults, and current values.",
+                objSchema(new JSONObject(), null), true, false, true));
+        tools.put(tool("update_ui_config", "Update any launcher config setting (UI/theme/titles/splash, HTTP server pool/timeouts/body cap, APK downloader size/timeouts/redirects, updater timeouts/API base, OTLP timeouts/backoff, asset limits, maxApps/maxPins/maxHidden, mediaMaxWidth/Height) with immediate live reload. Call get_config_schema first to see all options and bounds.",
                 objSchema(new JSONObject()
                         .put("theme", prop("string", "Any built-in or device-folder theme ID (see list_themes)"))
-                        .put("themeOverrides", prop("object", "Live partial Design System token overrides ({colors, layout, backdrop}) or null to reset"))
-                        .put("splashEnabled", prop("boolean", "Enable RJ startup splash"))
+                        .put("themeOverrides", prop("object", "Live partial Design System token overrides ({colors, layout, backdrop, branding, splash}) or null to reset"))
+                        .put("headerTitle", prop("string", "Optional header title override (empty uses active theme)"))
+                        .put("appsTitle", prop("string", "Optional All Apps shelf heading override"))
+                        .put("settingsTitle", prop("string", "Optional Settings panel title override"))
+                        .put("splashEnabled", prop("boolean", "Enable startup splash screen"))
                         .put("splashDurationMs", prop("integer", "Splash duration in ms (0..30000)"))
+                        .put("splashTitle", prop("string", "Optional splash screen title override"))
+                        .put("splashSubtitle", prop("string", "Optional splash screen subtitle override"))
                         .put("showClock", prop("boolean", "Show clock in top header"))
-                        .put("watermarkText", prop("string", "Bottom-right watermark text (max 32 chars)"))
+                        .put("watermarkText", prop("string", "Optional watermark override (empty uses active theme)"))
                         .put("shelfScale", prop("number", "Shelf scale factor (0.8..1.25)"))
+                        .put("logLevel", prop("string", "Log level: silent|error|warn|info|debug|trace"))
+                        .put("apiPort", prop("integer", "Embedded HTTP/MCP port (1024..65535)"))
+                        .put("httpSocketTimeoutMs", prop("integer", "HTTP server socket timeout ms (1000..120000)"))
+                        .put("httpWorkerThreads", prop("integer", "HTTP server worker threads (1..16)"))
+                        .put("httpMaxQueue", prop("integer", "HTTP server queue capacity (4..128)"))
+                        .put("httpMaxBodyBytes", prop("integer", "Max JSON request body bytes (16384..4194304)"))
+                        .put("apkMaxBytes", prop("integer", "Max APK download bytes (1048576..524288000)"))
+                        .put("apkConnectTimeoutMs", prop("integer", "APK download connect timeout ms (1000..60000)"))
+                        .put("apkReadTimeoutMs", prop("integer", "APK download read timeout ms (2000..300000)"))
+                        .put("apkMaxRedirects", prop("integer", "Max APK download redirects (0..15)"))
                         .put("otlpEnabled", prop("boolean", "Enable OpenObserve OTLP hostmetrics push"))
                         .put("otlpEndpoint", prop("string", "OpenObserve OTLP HTTP metrics URL"))
                         .put("otlpHostHeader", prop("string", "Optional HTTP Host header (e.g. observe.home.arpa)"))
                         .put("otlpIntervalSec", prop("integer", "Push interval seconds (15..3600)"))
+                        .put("otlpConnectTimeoutMs", prop("integer", "OTLP HTTP connect timeout ms (1000..60000)"))
+                        .put("otlpReadTimeoutMs", prop("integer", "OTLP HTTP read timeout ms (2000..120000)"))
+                        .put("otlpMaxBackoffSec", prop("integer", "OTLP max exponential backoff seconds (30..3600)"))
                         .put("autoUpdateEnabled", prop("boolean", "Enable periodic GitHub Releases update checks"))
                         .put("autoUpdateAutoInstall", prop("boolean", "Automatically trigger install prompt when foregrounded"))
                         .put("autoUpdateCheckIntervalHours", prop("integer", "Update check interval in hours (1..168)"))
-                        .put("autoUpdateRepo", prop("string", "GitHub owner/repo slug for self-updates")),
+                        .put("autoUpdateRepo", prop("string", "GitHub owner/repo slug for self-updates"))
+                        .put("updateApiBaseUrl", prop("string", "HTTPS GitHub Releases API base URL"))
+                        .put("updateConnectTimeoutMs", prop("integer", "Update checker connect timeout ms (1000..60000)"))
+                        .put("updateReadTimeoutMs", prop("integer", "Update checker read timeout ms (2000..120000)"))
+                        .put("updateMaxRedirects", prop("integer", "Max update checker redirects (0..15)"))
+                        .put("maxAssetUploadBytes", prop("integer", "Max media/asset upload & download bytes (65536..33554432)"))
+                        .put("maxPluginUploadBytes", prop("integer", "Max .dex/.jar plugin bytes (32768..8388608)"))
+                        .put("maxApps", prop("integer", "Max non-pinned apps shown in All Apps grid (12..500)"))
+                        .put("maxPins", prop("integer", "Max pinned apps on Home shelf (1..20)"))
+                        .put("maxHidden", prop("integer", "Max hidden apps list size (10..500)"))
+                        .put("mediaMaxWidth", prop("integer", "Max decoded wallpaper/splash width px (320..3840)"))
+                        .put("mediaMaxHeight", prop("integer", "Max decoded wallpaper/splash height px (180..2160)"))
+                        .put("allowLocalDexPlugins", prop("boolean", "Opt-in flag to upload & run .dex/.jar SplashPlugin files (default false)")),
                         null), false, false, true));
         tools.put(tool("show_tv_notification", "Display a non-intrusive TV notification banner on screen.",
                 objSchema(new JSONObject()
@@ -200,12 +232,14 @@ public final class McpHandler {
                 objSchema(new JSONObject(), null), true, false, true));
         tools.put(tool("get_theme_schema", "Inspect current active theme tokens plus every editable color, layout, and backdrop option (with types, ranges, enums, current values, and examples) before editing themes.",
                 objSchema(new JSONObject(), null), true, false, true));
-        tools.put(tool("edit_current_theme", "Live-edit the current theme (deep-merges colors/layout/backdrop with instant TV hot-reload). Optionally set saveAs to persist as a new custom folder theme or resetOverrides to revert.",
+        tools.put(tool("edit_current_theme", "Live-edit the current theme (deep-merges colors/layout/backdrop/branding/splash with instant TV hot-reload). Optionally set saveAs to persist as a new custom folder theme or resetOverrides to revert.",
                 objSchema(new JSONObject()
                         .put("theme", prop("string", "Optional base theme ID to switch to first"))
                         .put("colors", prop("object", "Partial hex color token edits (e.g. {\"accent\":\"#FF7A59\",\"ring\":\"#FFD166\"})"))
                         .put("layout", prop("object", "Partial layout edits (cardRadiusDp, heroRadiusDp, panelRadiusDp, focusScale, cardColumns)"))
-                        .put("backdrop", prop("object", "Partial backdrop edits (style: ribbon|aurora|minimal|solid, showHearts, ribbonIntensity, watermarkAlpha)"))
+                        .put("backdrop", prop("object", "Partial backdrop edits (style: ribbon|aurora|minimal|solid, showHearts, ribbonIntensity, watermarkAlpha, image, imageOpacity, imageScaleType)"))
+                        .put("branding", prop("object", "Partial titles/branding edits (headerTitle, appsTitle, settingsTitle, watermarkText, badgeIcon)"))
+                        .put("splash", prop("object", "Partial splash edits (enabled, style: hearts|glow|minimal|particles|media|plugin|none, title, subtitle, showDemoTile, media, mediaScaleType, pluginDex, pluginClass, pluginSha256)"))
                         .put("resetOverrides", prop("boolean", "Clear existing live overrides before applying edits"))
                         .put("saveAs", prop("string", "Optional slug ID to save the edited theme into device themes/ folder and activate"))
                         .put("name", prop("string", "Display name when saveAs is set"))
@@ -233,6 +267,14 @@ public final class McpHandler {
                         new String[]{"id"}), false, true, false));
         tools.put(tool("reload_themes", "Rescan the device themes/ folder and hot-reload the active theme on TV.",
                 objSchema(new JSONObject(), null), false, false, true));
+        tools.put(tool("list_theme_assets", "List files and subfolders inside the device themes/ folder (optional dir parameter such as wallpapers, splash, or plugins) with sizes, timestamps, content types, and HTTP download URLs.",
+                objSchema(new JSONObject()
+                        .put("dir", prop("string", "Optional relative subfolder inside themes/ (e.g. wallpapers, splash, plugins)")),
+                        null), true, false, true));
+        tools.put(tool("delete_theme_asset", "Delete a wallpaper, GIF, JSON, or plugin file from the device themes/ folder.",
+                objSchema(new JSONObject()
+                        .put("path", prop("string", "Relative file path inside themes/ (e.g. wallpapers/cinema.jpg)")),
+                        new String[]{"path"}), false, true, false));
 
         return new JSONObject().put("tools", tools);
     }
@@ -301,6 +343,8 @@ public final class McpHandler {
             }
             case "get_ui_state":
                 return toolOk(state.toUiStateJson(controller.getActiveScreen(), controller.getTelemetryStatus()));
+            case "get_config_schema":
+                return toolOk(state.toConfigSchemaJson());
             case "update_ui_config":
                 try {
                     state.applyConfigPatch(args);
@@ -385,6 +429,8 @@ public final class McpHandler {
                         if (merged.has("colors")) def.put("colors", merged.getJSONObject("colors"));
                         if (merged.has("layout")) def.put("layout", merged.getJSONObject("layout"));
                         if (merged.has("backdrop")) def.put("backdrop", merged.getJSONObject("backdrop"));
+                        if (merged.has("branding")) def.put("branding", merged.getJSONObject("branding"));
+                        if (merged.has("splash")) def.put("splash", merged.getJSONObject("splash"));
                         ThemeTokens saved = controller.saveCustomTheme(saveAs, def, true);
                         state.applyConfigPatch(new JSONObject()
                                 .put("theme", saved.id)
@@ -453,6 +499,22 @@ public final class McpHandler {
                 cat.put("reloadedCustomCount", customCount);
                 return toolOk(cat);
             }
+            case "list_theme_assets":
+                try {
+                    return toolOk(controller.listThemeAssets(args.optString("dir", "")));
+                } catch (IllegalArgumentException e) {
+                    return toolError(e.getMessage());
+                }
+            case "delete_theme_asset": {
+                String relPath = args.optString("path", "").trim();
+                try {
+                    boolean deleted = controller.deleteThemeAsset(relPath);
+                    if (!deleted) return toolError("File not found: " + relPath);
+                    return toolOk(new JSONObject().put("ok", true).put("deleted", relPath));
+                } catch (IllegalArgumentException | IOException e) {
+                    return toolError(e.getMessage());
+                }
+            }
             default:
                 throw new IllegalArgumentException("Unknown tool: " + name);
         }
@@ -465,7 +527,9 @@ public final class McpHandler {
         resources.put(resource("mibox://apps/installed", "Installed Apps",
                 "Launchable TV and mobile applications discovered on Mi Box 4"));
         resources.put(resource("mibox://ui/state", "Launcher UI State",
-                "Pinned apps, hidden apps, theme, splash, clock, and telemetry configuration"));
+                "Pinned apps, hidden apps, theme, splash, clock, runtime limits, and telemetry configuration"));
+        resources.put(resource("mibox://ui/config/schema", "Live Runtime Configuration Schema",
+                "Every live-configurable setting (HTTP server, APK downloader, updater, OTLP, asset limits, UI) with bounds and current values"));
         resources.put(resource("mibox://update/status", "Launcher Update Status",
                 "Current vs latest GitHub Release version, SHA-256 checksum, and self-update availability"));
         resources.put(resource("mibox://themes", "Launcher Themes & Design Tokens",
@@ -494,6 +558,9 @@ public final class McpHandler {
             }
             case "mibox://ui/state":
                 jsonText = state.toUiStateJson(controller.getActiveScreen(), controller.getTelemetryStatus()).toString();
+                break;
+            case "mibox://ui/config/schema":
+                jsonText = state.toConfigSchemaJson().toString();
                 break;
             case "mibox://update/status":
                 jsonText = controller.getUpdateStatus().toJson().toString();
