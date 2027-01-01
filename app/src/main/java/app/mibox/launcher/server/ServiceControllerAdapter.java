@@ -13,6 +13,7 @@ import java.util.List;
 import app.mibox.launcher.MainActivity;
 import app.mibox.launcher.config.ConfigStore;
 import app.mibox.launcher.config.LauncherConfig;
+import app.mibox.launcher.core.AnalyticsEvents;
 import app.mibox.launcher.core.BuildMetadata;
 import app.mibox.launcher.domain.AppSummary;
 import app.mibox.launcher.domain.DeviceSnapshot;
@@ -85,7 +86,9 @@ final class ServiceControllerAdapter implements LauncherController {
 
     @Override
     public ActionResult launchApp(String packageName, String activityName) {
-        return appBridge.launchApp(packageName, activityName);
+        ActionResult result = appBridge.launchApp(packageName, activityName);
+        AnalyticsEvents.trackAppLaunch(packageName, "api", result.ok, result.httpStatus);
+        return result;
     }
 
     @Override

@@ -5,7 +5,7 @@ Conventions, layout, commands, and guardrails for coding agents working in `rj-l
 ## Overview
 `rj-launcher` is a zero-bloat Android TV launcher for **Xiaomi Mi Box 4** (non-rooted Android 9 TV, API 28, `armeabi-v7a`, 2 GB RAM) with:
 - Pure Java 8 + Android Views with only one minimal HTTP runtime library (`NanoHTTPD`, ~55 KB, zero transitive deps); tiny R8 release APK.
-- Built-in **OpenObserve OTLP/JSON hostmetrics** reporter (`system.cpu.*`, `system.memory.*`, `system.filesystem.*`, `system.network.io`, `system.uptime`).
+- Built-in **OpenObserve OTLP/JSON hostmetrics** reporter (`system.cpu.*`, `system.memory.*`, `system.filesystem.*`, `system.network.io`, `system.uptime`) plus **structured JSON logging** (`AppLogger`) with an optional bounded non-blocking OTLP/HTTP JSON log exporter to OpenObserve stream `homelab_logs` (`telemetry/OtlpLogPayloadBuilder`, `telemetry/OtlpLogExporter`).
 - Built-in **LAN REST API (`/api/v1/*`) + Streamable HTTP MCP Server (`POST /mcp`)** running on port `8788` (configurable).
 - Prometheus (`/metrics`) and StatLite (`/statlite/metrics`) endpoints.
 
@@ -13,9 +13,9 @@ Conventions, layout, commands, and guardrails for coding agents working in `rj-l
 - `app/src/main/java/app/mibox/launcher/`
   - `MainActivity.java`, `RjSplash.java`, `Pins.java`, `AppEntry.java` — TV home screen & splash
   - `config/` — `LauncherConfig` (immutable), `LauncherConfigBuilder`, `LauncherConfigCodec`, `ManagedAppSpec`, `ConfigStore` (atomic app-private persistence)
-  - `core/` — `BuildMetadata`, `AppLogger` (MDC + redaction), `UrlValidator` (SSRF/traversal guards)
+  - `core/` — `BuildMetadata`, `AppLogger` (JSON logs + MDC + redaction), `ObservabilityResource`, `AnalyticsEvents` (stable event taxonomy), `UrlValidator` (SSRF/traversal guards)
   - `domain/` — pure-JVM DTOs (`AppSummary`, `DeviceSnapshot`, `PermissionStatus`, `TelemetryStatus`, `UpdateStatus`), `FocusGrid`, `LauncherState`, `ConfigPatchValidator`, `ConfigSchemaBuilder`, `LauncherController`
-  - `telemetry/` — `ProcStatParser`, `OtlpPayloadBuilder`, `PrometheusFormatter`, `HostMetricsCollector`, `OtlpReporter`
+  - `telemetry/` — `ProcStatParser`, `OtlpPayloadBuilder`, `OtlpLogPayloadBuilder`, `OtlpLogExporter`, `PrometheusFormatter`, `HostMetricsCollector`, `OtlpReporter`
   - `server/` — `HttpRequest`, `HttpResponse`, `AuthGuard`, `ServerMetrics`, `BoundedHttpExecutor`, `OpenApiGenerator`, `ApiRouteCatalog`, `ThemeApiHandler`, `AppAndUiApiHandler`, `ApiRouter`, `McpToolSchemas`, `McpToolDispatcher`, `McpHandler`, `EmbeddedHttpServer` (`NanoHTTPD`), `AndroidAppBridge`, `ServiceControllerAdapter`, `SuperLauncherService`
   - `installer/` — `ApkDownloader`, `ApkInstaller`, `InstallResultReceiver`
   - `updater/` — `SemVer`, `GitHubReleaseParser`, `UpdateChecker`, `AutoUpdateManager`, `ManagedAppsUpdater`
@@ -40,6 +40,6 @@ Conventions, layout, commands, and guardrails for coding agents working in `rj-l
 ## Guardrails
 1. **Keep `applicationId 'app.mibox.launcher'`** and `app/debug.keystore` unchanged so `adb install -r` upgrades cleanly on Mi Box 4 without losing the default HOME binding.
 2. **Never commit secrets** (`local.properties`, `.env`, OpenObserve passwords, Bearer tokens, `~/.credentials`). Always run `mise run secrets` before committing.
-3. **Keep domain/protocol layers pure Java** (`config/LauncherConfig`, `core/`, `domain/`, `telemetry/ProcStatParser|OtlpPayloadBuilder|PrometheusFormatter`, `server/ApiRouter|OpenApiGenerator|McpHandler|Http*|AuthGuard|EmbeddedHttpServer`, `installer/ApkDownloader`, `updater/`, `theme/ThemeTokens|BuiltInThemes|ThemeRegistry`) so they stay plain-JVM testable with >= 80% line & method coverage.
+3. **Keep domain/protocol layers pure Java** (`config/LauncherConfig`, `core/`, `domain/`, `telemetry/ProcStatParser|OtlpPayloadBuilder|OtlpLogPayloadBuilder|OtlpLogExporter|PrometheusFormatter`, `server/ApiRouter|OpenApiGenerator|McpHandler|Http*|AuthGuard|EmbeddedHttpServer`, `installer/ApkDownloader`, `updater/`, `theme/ThemeTokens|BuiltInThemes|ThemeRegistry`) so they stay plain-JVM testable with >= 80% line & method coverage.
 4. **Stay lean for 2 GB RAM / 700 MB free `/data`**: do not add heavy runtime libraries (no OkHttp/Ktor/Compose/AndroidX unless explicitly approved).
 5. **Respect `network_security_config.xml`**: keep global cleartext disabled and scope exceptions strictly to local LAN/homelab hosts.

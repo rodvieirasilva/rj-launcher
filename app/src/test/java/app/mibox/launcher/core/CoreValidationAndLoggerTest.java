@@ -18,6 +18,8 @@ public class CoreValidationAndLoggerTest {
         AppLogger.clearMdc();
         AppLogger.setLevel(AppLogger.Level.INFO);
         AppLogger.setSink(null);
+        AppLogger.setRecordSink(null);
+        AppLogger.setResource(ObservabilityResource.defaults());
     }
 
     @Test
@@ -66,7 +68,7 @@ public class CoreValidationAndLoggerTest {
     }
 
     @Test
-    public void loggerRedactsSecretsAndTracksMdc() {
+    public void loggerRedactsSecretsAndTracksMdc() throws Exception {
         final List<String> captured = new ArrayList<>();
         AppLogger.setLevel(AppLogger.Level.DEBUG);
         AppLogger.setSink((level, tag, line, error) -> captured.add(line));
@@ -82,12 +84,31 @@ public class CoreValidationAndLoggerTest {
 
         assertEquals(4, captured.size());
         String first = captured.get(0);
-        assertTrue(first.contains("request_id=req-42"));
-        assertTrue(first.contains("Bearer [REDACTED]"));
-        assertTrue(first.contains("Basic [REDACTED]"));
-        assertTrue(first.contains("password=[REDACTED]"));
+        JSONObject rec = new JSONObject(first);
+        assertEquals("info", rec.getString("level"));
+        assertEquals("Test", rec.getString("logger"));
+        assertEquals("req-42", rec.getString("request_id"));
+        assertEquals("/api/v1/ui/config", rec.getString("endpoint"));
+        assertEquals("rj-super-launcher", rec.getString("service"));
+        assertEquals("homelab", rec.getString("env"));
+        assertEquals("mibox4", rec.getString("host"));
+        assertTrue(rec.getString("timestamp").endsWith("Z"));
+        assertTrue(rec.has("version"));
+        assertTrue(rec.has("git_sha"));
+        assertTrue(rec.has("release_datetime"));
+        String msg = rec.getString("message");
+        assertTrue(msg.contains("Bearer [REDACTED]"));
+        assertTrue(msg.contains("Basic [REDACTED]"));
+        assertTrue(msg.contains("password=[REDACTED]"));
         assertFalse(first.contains("supersecret123"));
         assertFalse(first.contains("my-pass"));
+
+        JSONObject err = new JSONObject(captured.get(3));
+        assertEquals("error", err.getString("level"));
+        JSONObject ex = err.getJSONObject("exception");
+        assertEquals("java.lang.RuntimeException", ex.getString("type"));
+        assertEquals("fail", ex.getString("message"));
+        assertTrue(ex.getString("stacktrace").contains("RuntimeException"));
 
         AppLogger.setLevel(AppLogger.Level.SILENT);
         AppLogger.error("Test", "should be dropped", null);

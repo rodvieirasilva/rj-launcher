@@ -47,6 +47,14 @@ public final class LauncherConfig {
     public static final int DEFAULT_OTLP_READ_TIMEOUT_MS = 10000;
     public static final int DEFAULT_OTLP_MAX_BACKOFF_SEC = 300;
 
+    public static final String DEFAULT_OTLP_LOGS_ENDPOINT =
+            "http://observe.home.arpa/api/default/v1/logs";
+    public static final String DEFAULT_OTLP_LOGS_STREAM = "homelab_logs";
+    public static final int DEFAULT_OTLP_LOGS_QUEUE_CAPACITY = 512;
+    public static final int DEFAULT_OTLP_LOGS_BATCH_SIZE = 20;
+    public static final int DEFAULT_OTLP_LOGS_FLUSH_INTERVAL_MS = 2000;
+    public static final int DEFAULT_OTLP_LOGS_MAX_RETRIES = 2;
+
     public static final int DEFAULT_MAX_ASSET_UPLOAD_BYTES = 8 * 1024 * 1024;
     public static final int DEFAULT_MAX_PLUGIN_UPLOAD_BYTES = 2 * 1024 * 1024;
     public static final int DEFAULT_MAX_APPS = 120;
@@ -62,6 +70,10 @@ public final class LauncherConfig {
     public final boolean otlpEnabled;
     public final String otlpEndpoint, otlpHostHeader, otlpUser, otlpPassword, hostName, environment;
     public final int otlpIntervalSec, otlpConnectTimeoutMs, otlpReadTimeoutMs, otlpMaxBackoffSec;
+
+    public final boolean observabilityEnabled, otlpLogsEnabled;
+    public final String otlpLogsEndpoint, otlpLogsStream;
+    public final int otlpLogsQueueCapacity, otlpLogsBatchSize, otlpLogsFlushIntervalMs, otlpLogsMaxRetries;
 
     public final boolean autoUpdateEnabled, autoUpdateAutoInstall;
     public final String autoUpdateRepo, updateApiBaseUrl;
@@ -103,6 +115,16 @@ public final class LauncherConfig {
         this.otlpConnectTimeoutMs = clamp(b.otlpConnectTimeoutMs, 1000, 60000);
         this.otlpReadTimeoutMs = clamp(b.otlpReadTimeoutMs, 2000, 120000);
         this.otlpMaxBackoffSec = clamp(b.otlpMaxBackoffSec, 30, 3600);
+
+        this.observabilityEnabled = b.observabilityEnabled;
+        this.otlpLogsEnabled = b.otlpLogsEnabled;
+        this.otlpLogsEndpoint = nonNull(b.otlpLogsEndpoint);
+        this.otlpLogsStream = b.otlpLogsStream == null || b.otlpLogsStream.trim().isEmpty()
+                ? DEFAULT_OTLP_LOGS_STREAM : b.otlpLogsStream.trim();
+        this.otlpLogsQueueCapacity = clamp(b.otlpLogsQueueCapacity, 16, 4096);
+        this.otlpLogsBatchSize = clamp(b.otlpLogsBatchSize, 1, 200);
+        this.otlpLogsFlushIntervalMs = clamp(b.otlpLogsFlushIntervalMs, 100, 60000);
+        this.otlpLogsMaxRetries = clamp(b.otlpLogsMaxRetries, 0, 5);
 
         this.autoUpdateEnabled = b.autoUpdateEnabled;
         this.autoUpdateAutoInstall = b.autoUpdateAutoInstall;
@@ -154,6 +176,25 @@ public final class LauncherConfig {
     public boolean hasApiAuth() { return !apiToken.isEmpty(); }
     public boolean hasOtlpCredentials() { return !otlpUser.isEmpty() && !otlpPassword.isEmpty(); }
     public boolean canPushOtlp() { return otlpEnabled && !otlpEndpoint.isEmpty(); }
+
+    /** OTLP/HTTP logs endpoint: explicit value, else derived from the metrics endpoint, else default. */
+    public String resolvedOtlpLogsEndpoint() {
+        if (!otlpLogsEndpoint.isEmpty()) return otlpLogsEndpoint;
+        if (!otlpEndpoint.isEmpty()) {
+            int idx = otlpEndpoint.indexOf("/v1/metrics");
+            if (idx >= 0) return otlpEndpoint.substring(0, idx) + "/v1/logs";
+        }
+        return DEFAULT_OTLP_LOGS_ENDPOINT;
+    }
+
+    public String resolvedOtlpLogsStream() {
+        return otlpLogsStream.isEmpty() ? DEFAULT_OTLP_LOGS_STREAM : otlpLogsStream;
+    }
+
+    /** Direct OTLP log shipping is enabled only when the master switch and logs switch are both on. */
+    public boolean canShipOtlpLogs() {
+        return observabilityEnabled && otlpLogsEnabled && !resolvedOtlpLogsEndpoint().isEmpty();
+    }
 
     public JSONObject parsedThemeOverrides() {
         if (themeOverridesJson.isEmpty()) return new JSONObject();

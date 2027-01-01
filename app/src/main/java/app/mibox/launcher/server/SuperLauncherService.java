@@ -23,11 +23,13 @@ import app.mibox.launcher.config.ConfigStore;
 import app.mibox.launcher.config.LauncherConfig;
 import app.mibox.launcher.core.AppLogger;
 import app.mibox.launcher.core.BuildMetadata;
+import app.mibox.launcher.core.ObservabilityResource;
 import app.mibox.launcher.domain.LauncherState;
 import app.mibox.launcher.domain.TelemetryStatus;
 import app.mibox.launcher.domain.UpdateStatus;
 import app.mibox.launcher.installer.ApkInstaller;
 import app.mibox.launcher.telemetry.HostMetricsCollector;
+import app.mibox.launcher.telemetry.OtlpLogExporter;
 import app.mibox.launcher.telemetry.OtlpReporter;
 import app.mibox.launcher.theme.ThemeRegistry;
 import app.mibox.launcher.theme.ThemeStore;
@@ -61,6 +63,7 @@ public final class SuperLauncherService extends Service {
     private ThemeRegistry themeRegistry;
     private LauncherState launcherState;
     private OtlpReporter otlpReporter;
+    private OtlpLogExporter logExporter;
     private UpdateChecker updateChecker;
     private AutoUpdateManager updateManager;
     private ManagedAppsUpdater managedAppsUpdater;
@@ -153,6 +156,10 @@ public final class SuperLauncherService extends Service {
         themeRegistry = ThemeStore.getInstance(this);
 
         LauncherConfig initial = configStore.get();
+        applyLogResource(initial);
+        logExporter = new OtlpLogExporter(initial);
+        logExporter.start();
+        AppLogger.setRecordSink(logExporter);
         themeRegistry.applyLimits(initial.maxAssetUploadBytes, initial.maxPluginUploadBytes);
         launcherState = new LauncherState(initial, configStore::save);
         AndroidAppBridge appBridge = new AndroidAppBridge(this);
@@ -219,6 +226,8 @@ public final class SuperLauncherService extends Service {
     @Override
     public void onDestroy() {
         configStore.removeListener(configListener);
+        AppLogger.setRecordSink(null);
+        if (logExporter != null) logExporter.stop();
         if (httpServer != null) httpServer.stop();
         if (otlpReporter != null) otlpReporter.stop();
         if (updateManager != null) updateManager.stop();
@@ -230,6 +239,8 @@ public final class SuperLauncherService extends Service {
 
     private void onExternalConfigChanged(final LauncherConfig updated) {
         if (launcherState != null) launcherState.syncFromExternal(updated);
+        applyLogResource(updated);
+        if (logExporter != null) logExporter.updateConfig(updated);
         if (themeRegistry != null) themeRegistry.applyLimits(updated.maxAssetUploadBytes, updated.maxPluginUploadBytes);
         if (apkInstaller != null) apkInstaller.updateConfig(updated);
         if (updateChecker != null) updateChecker.updateConfig(updated);
@@ -265,6 +276,16 @@ public final class SuperLauncherService extends Service {
         } catch (IOException e) {
             AppLogger.error(TAG, "Failed to bind HTTP server on port " + cfg.apiPort, e);
         }
+    }
+
+    private static void applyLogResource(LauncherConfig cfg) {
+        AppLogger.setResource(new ObservabilityResource(
+                BuildConfig.DEFAULT_OBSERVABILITY_SERVICE,
+                cfg.environment,
+                cfg.hostName,
+                BuildConfig.DEFAULT_OBSERVABILITY_VERSION,
+                BuildConfig.DEFAULT_OBSERVABILITY_GIT_SHA,
+                BuildConfig.DEFAULT_OBSERVABILITY_RELEASE_DATETIME));
     }
 
     private void promoteForeground(int port) {

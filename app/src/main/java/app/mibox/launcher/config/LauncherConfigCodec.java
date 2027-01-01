@@ -36,6 +36,15 @@ final class LauncherConfigCodec {
         o.put("otlpReadTimeoutMs", c.otlpReadTimeoutMs);
         o.put("otlpMaxBackoffSec", c.otlpMaxBackoffSec);
 
+        o.put("observabilityEnabled", c.observabilityEnabled);
+        o.put("otlpLogsEnabled", c.otlpLogsEnabled);
+        o.put("otlpLogsEndpoint", c.otlpLogsEndpoint);
+        o.put("otlpLogsStream", c.otlpLogsStream);
+        o.put("otlpLogsQueueCapacity", c.otlpLogsQueueCapacity);
+        o.put("otlpLogsBatchSize", c.otlpLogsBatchSize);
+        o.put("otlpLogsFlushIntervalMs", c.otlpLogsFlushIntervalMs);
+        o.put("otlpLogsMaxRetries", c.otlpLogsMaxRetries);
+
         o.put("autoUpdateEnabled", c.autoUpdateEnabled);
         o.put("autoUpdateAutoInstall", c.autoUpdateAutoInstall);
         o.put("autoUpdateRepo", c.autoUpdateRepo);
@@ -112,6 +121,14 @@ final class LauncherConfigCodec {
         if (o.has("otlpConnectTimeoutMs")) b.otlpConnectTimeoutMs(o.optInt("otlpConnectTimeoutMs", defaults.otlpConnectTimeoutMs));
         if (o.has("otlpReadTimeoutMs")) b.otlpReadTimeoutMs(o.optInt("otlpReadTimeoutMs", defaults.otlpReadTimeoutMs));
         if (o.has("otlpMaxBackoffSec")) b.otlpMaxBackoffSec(o.optInt("otlpMaxBackoffSec", defaults.otlpMaxBackoffSec));
+        if (o.has("observabilityEnabled")) b.observabilityEnabled(o.optBoolean("observabilityEnabled", defaults.observabilityEnabled));
+        if (o.has("otlpLogsEnabled")) b.otlpLogsEnabled(o.optBoolean("otlpLogsEnabled", defaults.otlpLogsEnabled));
+        if (o.has("otlpLogsEndpoint")) b.otlpLogsEndpoint(o.optString("otlpLogsEndpoint", defaults.otlpLogsEndpoint));
+        if (o.has("otlpLogsStream")) b.otlpLogsStream(o.optString("otlpLogsStream", defaults.otlpLogsStream));
+        if (o.has("otlpLogsQueueCapacity")) b.otlpLogsQueueCapacity(o.optInt("otlpLogsQueueCapacity", defaults.otlpLogsQueueCapacity));
+        if (o.has("otlpLogsBatchSize")) b.otlpLogsBatchSize(o.optInt("otlpLogsBatchSize", defaults.otlpLogsBatchSize));
+        if (o.has("otlpLogsFlushIntervalMs")) b.otlpLogsFlushIntervalMs(o.optInt("otlpLogsFlushIntervalMs", defaults.otlpLogsFlushIntervalMs));
+        if (o.has("otlpLogsMaxRetries")) b.otlpLogsMaxRetries(o.optInt("otlpLogsMaxRetries", defaults.otlpLogsMaxRetries));
         if (o.has("autoUpdateEnabled")) b.autoUpdateEnabled(o.optBoolean("autoUpdateEnabled", defaults.autoUpdateEnabled));
         if (o.has("autoUpdateAutoInstall")) b.autoUpdateAutoInstall(o.optBoolean("autoUpdateAutoInstall", defaults.autoUpdateAutoInstall));
         if (o.has("autoUpdateRepo")) b.autoUpdateRepo(o.optString("autoUpdateRepo", defaults.autoUpdateRepo));

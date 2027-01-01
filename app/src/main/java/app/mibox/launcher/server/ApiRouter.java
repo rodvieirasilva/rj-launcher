@@ -7,7 +7,9 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
+import app.mibox.launcher.core.AnalyticsEvents;
 import app.mibox.launcher.core.AppLogger;
 import app.mibox.launcher.core.BuildMetadata;
 import app.mibox.launcher.domain.LauncherController;
@@ -59,9 +61,21 @@ public final class ApiRouter {
     public HttpResponse route(HttpRequest req) {
         long startNs = System.nanoTime();
         String routeTemplate = normalizeRouteTemplate(req.path);
+        String traceId = resolveTraceId(req);
+        String spanId = resolveSpanId(req);
         AppLogger.putMdc(AppLogger.MDC_REQUEST_ID, req.requestId);
-        AppLogger.putMdc(AppLogger.MDC_METHOD, req.method);
-        AppLogger.putMdc(AppLogger.MDC_ROUTE, routeTemplate);
+        AppLogger.putMdc(AppLogger.MDC_TRACE_ID, traceId);
+        AppLogger.putMdc(AppLogger.MDC_SPAN_ID, spanId);
+        AppLogger.putMdc(AppLogger.MDC_HTTP_METHOD, req.method);
+        AppLogger.putMdc(AppLogger.MDC_ENDPOINT, routeTemplate);
+        String sessionHeader = req.header("x-session-id");
+        if (sessionHeader != null && !sessionHeader.trim().isEmpty()) {
+            AppLogger.putMdc(AppLogger.MDC_SESSION_ID, sessionHeader);
+        }
+        String userHeader = req.header("x-user-id");
+        if (userHeader != null && !userHeader.trim().isEmpty()) {
+            AppLogger.putMdc(AppLogger.MDC_USER_ID, userHeader);
+        }
 
         boolean excludeMetrics = "/metrics".equals(req.path) || "/statlite/metrics".equals(req.path);
         HttpResponse resp = null;
@@ -82,12 +96,50 @@ public final class ApiRouter {
         } finally {
             long elapsedNs = System.nanoTime() - startNs;
             int status = resp != null ? resp.status : 500;
-            if (!excludeMetrics) metrics.record(status, elapsedNs);
-            AppLogger.debug(TAG, req.method + " " + routeTemplate + " status=" + status
-                    + " dur_ms=" + (elapsedNs / 1_000_000L));
+            long durationMs = elapsedNs / 1_000_000L;
+            if (!excludeMetrics) {
+                metrics.record(status, elapsedNs);
+                AppLogger.putMdc(AppLogger.MDC_HTTP_STATUS, String.valueOf(status));
+                AppLogger.putMdc(AppLogger.MDC_DURATION_MS, String.valueOf(durationMs));
+                JSONObject fields = new JSONObject();
+                try {
+                    fields.put("endpoint", routeTemplate);
+                    fields.put("http_method", req.method);
+                    fields.put("http_status", status);
+                    fields.put("duration_ms", durationMs);
+                } catch (JSONException ignored) {
+                    // constant keys are valid
+                }
+                AppLogger.event(AnalyticsEvents.API_REQUEST, TAG, "HTTP request completed", fields);
+            }
             AppLogger.clearMdc();
         }
-        return resp.withHeader("X-Request-Id", req.requestId);
+        return resp.withHeader("X-Request-Id", req.requestId)
+                .withHeader("traceparent", "00-" + traceId + "-" + spanId + "-01");
+    }
+
+    private static String resolveTraceId(HttpRequest req) {
+        String tp = req.header("traceparent");
+        if (tp != null) {
+            String[] parts = tp.trim().split("-");
+            if (parts.length >= 4 && parts[1].matches("[0-9a-fA-F]{32}")) {
+                return parts[1].toLowerCase(Locale.US);
+            }
+        }
+        return UUID.randomUUID().toString().replace("-", "");
+    }
+
+    private static String resolveSpanId(HttpRequest req) {
+        String tp = req.header("traceparent");
+        if (tp != null) {
+            String[] parts = tp.trim().split("-");
+            if (parts.length >= 4
+                    && parts[1].matches("[0-9a-fA-F]{32}")
+                    && parts[2].matches("[0-9a-fA-F]{16}")) {
+                return parts[2].toLowerCase(Locale.US);
+            }
+        }
+        return UUID.randomUUID().toString().replace("-", "").substring(0, 16);
     }
 
     private HttpResponse dispatch(HttpRequest req) throws JSONException, IOException {

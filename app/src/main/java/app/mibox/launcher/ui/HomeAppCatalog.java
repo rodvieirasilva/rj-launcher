@@ -16,6 +16,7 @@ import app.mibox.launcher.AppEntry;
 import app.mibox.launcher.Pins;
 import app.mibox.launcher.R;
 import app.mibox.launcher.config.LauncherConfig;
+import app.mibox.launcher.core.AnalyticsEvents;
 
 /**
  * Loads launchable Android TV + mobile apps, resolves featured pins vs All Apps grid,
@@ -121,7 +122,9 @@ public final class HomeAppCatalog {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
         try {
             ctx.startActivity(i);
+            AnalyticsEvents.trackAppLaunch(e.pkg, "ui", true, 200);
         } catch (Exception ex) {
+            AnalyticsEvents.trackAppLaunch(e.pkg, "ui", false, 500);
             Toast.makeText(ctx, R.string.launch_failed, Toast.LENGTH_SHORT).show();
         }
     }

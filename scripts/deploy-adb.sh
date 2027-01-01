@@ -51,7 +51,10 @@ Options:
   --apk PATH           Path to APK (default: app/build/outputs/apk/release/app-release.apk)
   --build              Run `mise run build` before installing
   --configure-otlp     Push runtime OpenObserve OTLP settings via LAN REST API using env vars
-                       (RJ_OTLP_ENDPOINT, RJ_OTLP_HOST_HEADER, RJ_OTLP_USER, RJ_OTLP_PASSWORD)
+                       (RJ_OTLP_ENDPOINT, RJ_OTLP_HOST_HEADER, RJ_OTLP_USER, RJ_OTLP_PASSWORD,
+                        OBSERVABILITY_ENABLED, RJ_OTLP_LOGS_ENABLED, OBSERVABILITY_OTLP_ENDPOINT /
+                        RJ_OTLP_LOGS_ENDPOINT, OBSERVABILITY_STREAM / RJ_OTLP_LOGS_STREAM,
+                        OBSERVABILITY_ENV)
   --dry-run            Show actions without changing device state
   -h, --help           Show this help text
 EOF
@@ -139,13 +142,24 @@ if [[ $CONFIGURE_OTLP -eq 1 ]]; then
   if [[ $DRY_RUN -eq 1 ]]; then
     log "[dry-run] would PUT redacted OTLP config to ${api_url}"
   else
+    obs_enabled="${OBSERVABILITY_ENABLED:-false}"
+    logs_enabled="${RJ_OTLP_LOGS_ENABLED:-$obs_enabled}"
     payload="$(jq -cn \
       --arg ep "$RJ_OTLP_ENDPOINT" \
       --arg hh "${RJ_OTLP_HOST_HEADER:-observe.home.arpa}" \
       --arg user "${RJ_OTLP_USER:-}" \
       --arg pass "${RJ_OTLP_PASSWORD:-}" \
       --arg hn "${RJ_OTLP_HOST_NAME:-mibox4}" \
-      '{otlpEnabled:true, otlpEndpoint:$ep, otlpHostHeader:$hh, otlpUser:$user, otlpPassword:$pass, hostName:$hn}')"
+      --arg env "${OBSERVABILITY_ENV:-homelab}" \
+      --arg obs_enabled "$obs_enabled" \
+      --arg logs_enabled "$logs_enabled" \
+      --arg log_ep "${RJ_OTLP_LOGS_ENDPOINT:-${OBSERVABILITY_OTLP_ENDPOINT:-http://observe.home.arpa/api/default/v1/logs}}" \
+      --arg log_stream "${RJ_OTLP_LOGS_STREAM:-${OBSERVABILITY_STREAM:-homelab_logs}}" \
+      '{otlpEnabled:true, otlpEndpoint:$ep, otlpHostHeader:$hh, otlpUser:$user, otlpPassword:$pass, hostName:$hn,
+        environment:$env,
+        observabilityEnabled:(($obs_enabled | ascii_downcase) == "true"),
+        otlpLogsEnabled:(($logs_enabled | ascii_downcase) == "true"),
+        otlpLogsEndpoint:$log_ep, otlpLogsStream:$log_stream}')"
     TMP_CFG="$(mktemp)"
     chmod 600 "$TMP_CFG"
     if [[ -n ${RJ_API_TOKEN:-} ]]; then

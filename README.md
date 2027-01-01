@@ -52,6 +52,112 @@ Emits OTLP/JSON v1 metrics (`resourceMetrics`) with resource attributes `host.na
 | `system.network.io` (`receive`/`transmit`) | `TrafficStats` | Network I/O throughput |
 | `system.uptime` | `SystemClock.elapsedRealtime()` | Host uptime |
 
+---
+
+## Structured JSON Logs & OTLP Log Export (`homelab_logs`)
+
+`AppLogger` emits **one JSON object per log event** (Logcat on Android; the JSON line is the
+`body.stringValue` of every exported OTLP log record). Each record carries the resource identity,
+MDC/request correlation fields, and the stable message:
+
+| Field | Source | Example |
+| :--- | :--- | :--- |
+| `timestamp` | UTC ISO-8601 at emit time | `2027-01-01T22:02:22.123Z` |
+| `level` | `error` / `warn` / `info` / `debug` | `info` |
+| `service` | `OBSERVABILITY_SERVICE` | `rj-super-launcher` |
+| `env` | `OBSERVABILITY_ENV` / config `environment` | `homelab` |
+| `host` | `OBSERVABILITY_HOST` / config `hostName` | `mibox4` |
+| `version` | `OBSERVABILITY_VERSION` (Gradle `versionName`) | `2.1.0` |
+| `git_sha` | `OBSERVABILITY_GIT_SHA` (git short SHA) | `d06d38e` |
+| `release_datetime` | `OBSERVABILITY_RELEASE_DATETIME` (UTC build time) | `2027-01-01T22:02:22Z` |
+| `logger` | logger tag | `ApiRouter` |
+| `message` | stable human text, CR/LF stripped, secret values redacted | `HTTP request completed` |
+| `event` | stable interaction/event taxonomy name | `api.request` |
+| `request_id`, `trace_id`, `span_id` | request boundary MDC (`traceparent` honored if valid) | `trace-99`, 32-hex, 16-hex |
+| `session_id`, `user_id` | interaction session / optional `X-Session-Id` / `X-User-Id` headers | pseudonymous |
+| `endpoint`, `http_method`, `http_status`, `duration_ms` | API request boundary (`endpoint` is the route template) | `/api/v1/ui/config`, `PUT`, `200`, `4` |
+| `exception.type`, `exception.message`, `exception.stacktrace` | nested `exception` object on errors (one record, escaped stack trace) | `java.lang.RuntimeException` |
+
+Every record is built from resource + MDC (flattened, never nested) by `AppLogger`. Secrets
+(`Bearer`/`Basic` values and `password`/`token`/`secret`/`authorization`/`api_key` keys or key=value
+text) are redacted centrally; fields are capped (message 4096, field 1024, stack trace 8192 chars)
+and newlines are escaped so one event is always one line.
+
+### Event taxonomy
+
+| Event | When | Key context fields |
+| :--- | :--- | :--- |
+| `api.request` | Every embedded REST/MCP request (excluding `/metrics` and `/statlite/metrics`) | `endpoint`, `http_method`, `http_status`, `duration_ms`, `request_id`, `trace_id`, `span_id` |
+| `app.launch` | App launched from TV UI (`source=ui`) or REST/MCP (`source=api`) | `package_name`, `source`, `success`, `http_status` |
+| `theme.change` | Active theme changed | `theme`, `previous_theme`, `source` |
+| `favorite.pin` / `favorite.unpin` / `favorite.reorder` | Home shelf favorites changed | `package_name`, `total_pins`, `source` |
+| `settings.change` | Any runtime config patch persisted | `changed_keys` (key names only, never values), `source` |
+
+### Non-blocking OTLP log exporter
+
+When enabled, `telemetry/OtlpLogExporter` offers each JSON record to a bounded
+`ArrayBlockingQueue` (`offer`, never blocks the UI or request thread) and a single daemon thread
+(`rj-otlp-logs`) batches and POSTs OTLP/JSON v1 `resourceLogs`/`scopeLogs`/`logRecords` to the
+configured endpoint with `Content-Type: application/json`, `stream-name: homelab_logs`, optional
+`Host` header and HTTP Basic auth (reusing the existing `otlpUser`/`otlpPassword`). The resource
+sets `service.name`, `service.version`, `vcs.revision`, `host.name`,
+`deployment.environment.name` and `release_datetime`; each log record has attribute
+`process=rj-super-launcher`. Full queues drop records and emit a throttled warning directly to
+Logcat (never recursively through the JSON exporter); failures retry with a bounded count and are
+counted, never thrown.
+
+Direct log shipping is only active when **both** `observabilityEnabled` (`OBSERVABILITY_ENABLED`)
+and `otlpLogsEnabled` (`RJ_OTLP_LOGS_ENABLED`) are true and the resolved endpoint is non-empty.
+If `otlpLogsEndpoint` is empty it is derived from `otlpEndpoint` by replacing `/v1/metrics` with
+`/v1/logs`, otherwise the default is used.
+
+| Env / build default | Runtime config key | Default |
+| :--- | :--- | :--- |
+| `OBSERVABILITY_ENABLED` | `observabilityEnabled` | `false` (master switch; `false` = no OTLP log network calls) |
+| `RJ_OTLP_LOGS_ENABLED` | `otlpLogsEnabled` | falls back to `OBSERVABILITY_ENABLED` |
+| `OBSERVABILITY_SERVICE` | (build metadata) | `rj-super-launcher` |
+| `OBSERVABILITY_ENV` | `environment` | `homelab` |
+| `OBSERVABILITY_HOST` | `hostName` | `mibox4` |
+| `OBSERVABILITY_VERSION` | (build metadata) | Gradle `versionName` (`2.1.0`) |
+| `OBSERVABILITY_GIT_SHA` | (build metadata) | git short SHA |
+| `OBSERVABILITY_RELEASE_DATETIME` | (build metadata) | UTC build time |
+| `OBSERVABILITY_OTLP_ENDPOINT` / `RJ_OTLP_LOGS_ENDPOINT` | `otlpLogsEndpoint` | `http://observe.home.arpa/api/default/v1/logs` |
+| `OBSERVABILITY_STREAM` / `RJ_OTLP_LOGS_STREAM` | `otlpLogsStream` | `homelab_logs` |
+| `OPENOBSERVE_USER` / `OPENOBSERVE_PASSWORD` | `otlpUser` / `otlpPassword` | empty (provisioned at runtime, never committed) |
+| `LOG_LEVEL` / runtime `logLevel` | `logLevel` | `info` |
+| — | `otlpLogsQueueCapacity` | `512` (16..4096) |
+| — | `otlpLogsBatchSize` | `20` (1..200) |
+| — | `otlpLogsFlushIntervalMs` | `2000` (100..60000) |
+| — | `otlpLogsMaxRetries` | `2` (0..5) |
+
+All runtime keys are live-editable via `PUT /api/v1/ui/config`, MCP `update_ui_config`, or
+`./scripts/deploy-adb.sh --configure-otlp`, and inspectable via `GET /api/v1/ui/config/schema`.
+To disable, set `observabilityEnabled=false` (or `OBSERVABILITY_ENABLED=false`) and/or
+`otlpLogsEnabled=false`; the existing hostmetrics reporter remains controlled by `otlpEnabled`.
+
+### Live validation against OpenObserve
+
+The live JUnit test is skipped unless `OPENOBSERVE_USER`/`OPENOBSERVE_PASSWORD` are exported; it
+ships one real record through `OtlpLogExporter`, then queries OpenObserve `homelab_logs` for
+`process = 'rj-super-launcher'`:
+
+```bash
+set -a; source /home/rvs/.credentials; set +a
+gradle --no-daemon testDebugUnitTest \
+  --tests "app.mibox.launcher.telemetry.OtlpLogsLiveIntegrationTest"
+```
+
+Raw search query (trimmed output from a verified run):
+
+```bash
+S=$(( ($(date +%s) - 900) * 1000000 )); E=$(( ($(date +%s) + 60) * 1000000 ))
+curl -s -u "$OPENOBSERVE_USER:$OPENOBSERVE_PASSWORD" -H 'Content-Type: application/json' \
+  -d "{\"query\":{\"sql\":\"SELECT process, service_name, level, message, request_id, endpoint, http_method, http_status, duration_ms, env, host, version, git_sha, release_datetime, event FROM \\\"homelab_logs\\\" WHERE process = 'rj-super-launcher' ORDER BY _timestamp DESC\",\"start_time\":$S,\"end_time\":$E,\"from\":0,\"size\":1}}" \
+  'http://observe.home.arpa/api/default/_search?type=logs'
+```
+
+Observed row: `{"process":"rj-super-launcher","service_name":"rj-super-launcher","level":"info","message":"Live OTLP log validation it-4b505667d6","request_id":"it-4b505667d6","endpoint":"/api/v1/device","http_method":"GET","http_status":200,"duration_ms":1.0,"env":"homelab","host":"mibox4","version":"2.1.0","git_sha":"d06d38e","release_datetime":"2027-01-01T22:02:22Z","event":"api.request"}`.
+
 ### Configuring Credentials Safely (Never Commit Secrets)
 Provide defaults at build time via gitignored `local.properties` or environment variables (see `.env.example`):
 

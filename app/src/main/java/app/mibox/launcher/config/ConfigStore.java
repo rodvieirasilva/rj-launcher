@@ -15,7 +15,9 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import app.mibox.launcher.BuildConfig;
+import app.mibox.launcher.core.AnalyticsEvents;
 import app.mibox.launcher.core.AppLogger;
+import app.mibox.launcher.core.ObservabilityResource;
 
 /**
  * Persists {@link LauncherConfig} atomically in app-private storage (excluded from Android Auto Backup)
@@ -62,8 +64,24 @@ public final class ConfigStore {
                 .otlpEndpoint(BuildConfig.DEFAULT_OTLP_ENDPOINT)
                 .otlpHostHeader(BuildConfig.DEFAULT_OTLP_HOST_HEADER)
                 .hostName(BuildConfig.DEFAULT_OTLP_HOST_NAME)
+                .environment(BuildConfig.DEFAULT_OBSERVABILITY_ENV)
                 .otlpEnabled(!BuildConfig.DEFAULT_OTLP_ENDPOINT.isEmpty())
+                .observabilityEnabled(BuildConfig.DEFAULT_OBSERVABILITY_ENABLED)
+                .otlpLogsEnabled(BuildConfig.DEFAULT_OTLP_LOGS_ENABLED)
+                .otlpLogsEndpoint(BuildConfig.DEFAULT_OTLP_LOGS_ENDPOINT)
+                .otlpLogsStream(BuildConfig.DEFAULT_OTLP_LOGS_STREAM)
                 .build();
+    }
+
+    private static void applyLoggerConfig(LauncherConfig config) {
+        AppLogger.setLevel(AppLogger.Level.parse(config.logLevel, AppLogger.Level.INFO));
+        AppLogger.setResource(new ObservabilityResource(
+                BuildConfig.DEFAULT_OBSERVABILITY_SERVICE,
+                config.environment,
+                config.hostName,
+                BuildConfig.DEFAULT_OBSERVABILITY_VERSION,
+                BuildConfig.DEFAULT_OBSERVABILITY_GIT_SHA,
+                BuildConfig.DEFAULT_OBSERVABILITY_RELEASE_DATETIME));
     }
 
     public LauncherConfig get() {
@@ -72,8 +90,9 @@ public final class ConfigStore {
 
     public synchronized void save(LauncherConfig config) {
         if (config == null) return;
+        LauncherConfig previous = this.current;
         this.current = config;
-        AppLogger.setLevel(AppLogger.Level.parse(config.logLevel, AppLogger.Level.INFO));
+        applyLoggerConfig(config);
         try {
             String raw = config.toStorageJson().toString();
             prefs.edit().putString(KEY_JSON, raw).apply();
@@ -88,6 +107,7 @@ public final class ConfigStore {
                 AppLogger.error(TAG, "Config listener threw", e);
             }
         }
+        AnalyticsEvents.trackConfigChange(previous, config);
     }
 
     public void addListener(Listener listener) {
@@ -102,6 +122,7 @@ public final class ConfigStore {
 
     private LauncherConfig loadInitial() {
         LauncherConfig defaults = buildTimeDefaults();
+        applyLoggerConfig(defaults);
         String raw = prefs.getString(KEY_JSON, null);
         if (raw == null) {
             raw = readFileIfExists(new File(appContext.getFilesDir(), OVERRIDE_FILE));
@@ -111,7 +132,7 @@ public final class ConfigStore {
         }
         try {
             LauncherConfig loaded = LauncherConfig.fromStorageJson(new JSONObject(raw), defaults);
-            AppLogger.setLevel(AppLogger.Level.parse(loaded.logLevel, AppLogger.Level.INFO));
+            applyLoggerConfig(loaded);
             return loaded;
         } catch (JSONException e) {
             AppLogger.warn(TAG, "Corrupt saved config; falling back to defaults");

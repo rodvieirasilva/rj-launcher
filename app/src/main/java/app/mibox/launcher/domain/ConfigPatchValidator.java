@@ -127,6 +127,41 @@ final class ConfigPatchValidator {
         if (patch.has("otlpConnectTimeoutMs")) b.otlpConnectTimeoutMs(requireRange(patch.optInt("otlpConnectTimeoutMs", config.otlpConnectTimeoutMs), 1000, 60000, "otlpConnectTimeoutMs"));
         if (patch.has("otlpReadTimeoutMs")) b.otlpReadTimeoutMs(requireRange(patch.optInt("otlpReadTimeoutMs", config.otlpReadTimeoutMs), 2000, 120000, "otlpReadTimeoutMs"));
         if (patch.has("otlpMaxBackoffSec")) b.otlpMaxBackoffSec(requireRange(patch.optInt("otlpMaxBackoffSec", config.otlpMaxBackoffSec), 30, 3600, "otlpMaxBackoffSec"));
+        if (patch.has("observabilityEnabled")) b.observabilityEnabled(patch.optBoolean("observabilityEnabled", config.observabilityEnabled));
+        if (patch.has("otlpLogsEnabled")) b.otlpLogsEnabled(patch.optBoolean("otlpLogsEnabled", config.otlpLogsEnabled));
+        if (patch.has("otlpLogsEndpoint")) {
+            String ep = patch.optString("otlpLogsEndpoint", "").trim();
+            if (ep.isEmpty()) {
+                b.otlpLogsEndpoint("");
+            } else {
+                UrlValidator.Result res = UrlValidator.validateTelemetryUrl(ep);
+                if (!res.valid) throw new IllegalArgumentException("Invalid otlpLogsEndpoint: " + res.error);
+                b.otlpLogsEndpoint(res.normalizedUrl);
+            }
+        }
+        if (patch.has("otlpLogsStream")) {
+            String stream = patch.optString("otlpLogsStream", "").trim();
+            if (!stream.matches("[A-Za-z0-9_:]{1,64}")) {
+                throw new IllegalArgumentException("Invalid otlpLogsStream (allowed: letters, numbers, _ and : up to 64 chars)");
+            }
+            b.otlpLogsStream(stream);
+        }
+        if (patch.has("otlpLogsQueueCapacity")) {
+            b.otlpLogsQueueCapacity(requireRange(
+                    patch.optInt("otlpLogsQueueCapacity", config.otlpLogsQueueCapacity), 16, 4096, "otlpLogsQueueCapacity"));
+        }
+        if (patch.has("otlpLogsBatchSize")) {
+            b.otlpLogsBatchSize(requireRange(
+                    patch.optInt("otlpLogsBatchSize", config.otlpLogsBatchSize), 1, 200, "otlpLogsBatchSize"));
+        }
+        if (patch.has("otlpLogsFlushIntervalMs")) {
+            b.otlpLogsFlushIntervalMs(requireRange(
+                    patch.optInt("otlpLogsFlushIntervalMs", config.otlpLogsFlushIntervalMs), 100, 60000, "otlpLogsFlushIntervalMs"));
+        }
+        if (patch.has("otlpLogsMaxRetries")) {
+            b.otlpLogsMaxRetries(requireRange(
+                    patch.optInt("otlpLogsMaxRetries", config.otlpLogsMaxRetries), 0, 5, "otlpLogsMaxRetries"));
+        }
         if (patch.has("autoUpdateEnabled")) b.autoUpdateEnabled(patch.optBoolean("autoUpdateEnabled", config.autoUpdateEnabled));
         if (patch.has("autoUpdateAutoInstall")) b.autoUpdateAutoInstall(patch.optBoolean("autoUpdateAutoInstall", config.autoUpdateAutoInstall));
         if (patch.has("autoUpdateCheckIntervalHours")) {

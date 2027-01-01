@@ -481,21 +481,33 @@ public class ApiRouterAndMcpTest {
     }
 
     @Test
-    public void accessLogIncludesMdcBeforeClearing() {
+    public void accessLogIncludesMdcBeforeClearing() throws Exception {
         final java.util.List<String> logs = new java.util.ArrayList<>();
         AppLogger.setLevel(AppLogger.Level.DEBUG);
         AppLogger.setSink((level, tag, line, error) -> logs.add(line));
         try {
             Map<String, String> headers = new HashMap<>();
             headers.put("X-Request-Id", "trace-99");
+            headers.put("X-Session-Id", "sess-7");
+            headers.put("traceparent", "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01");
             HttpResponse resp = router.route(new HttpRequest("GET", "/healthz", headers, ""));
             assertEquals(200, resp.status);
             assertEquals("trace-99", resp.headers.get("X-Request-Id"));
+            assertEquals("00-0123456789abcdef0123456789abcdef-0123456789abcdef-01",
+                    resp.headers.get("traceparent"));
             assertTrue(AppLogger.snapshotMdc().isEmpty());
             assertFalse(logs.isEmpty());
             String access = logs.get(logs.size() - 1);
-            assertTrue(access.contains("request_id=trace-99"));
-            assertTrue(access.contains("route=/healthz"));
+            org.json.JSONObject rec = new org.json.JSONObject(access);
+            assertEquals("trace-99", rec.getString("request_id"));
+            assertEquals("/healthz", rec.getString("endpoint"));
+            assertEquals("GET", rec.getString("http_method"));
+            assertEquals(200, rec.getInt("http_status"));
+            assertEquals("api.request", rec.getString("event"));
+            assertEquals("0123456789abcdef0123456789abcdef", rec.getString("trace_id"));
+            assertEquals("0123456789abcdef", rec.getString("span_id"));
+            assertEquals("sess-7", rec.getString("session_id"));
+            assertTrue(rec.has("duration_ms"));
         } finally {
             AppLogger.setSink(null);
             AppLogger.setLevel(AppLogger.Level.INFO);

@@ -28,6 +28,15 @@ public final class LauncherConfigBuilder {
     int otlpReadTimeoutMs = LauncherConfig.DEFAULT_OTLP_READ_TIMEOUT_MS;
     int otlpMaxBackoffSec = LauncherConfig.DEFAULT_OTLP_MAX_BACKOFF_SEC;
 
+    boolean observabilityEnabled = false;
+    boolean otlpLogsEnabled = false;
+    String otlpLogsEndpoint = LauncherConfig.DEFAULT_OTLP_LOGS_ENDPOINT;
+    String otlpLogsStream = LauncherConfig.DEFAULT_OTLP_LOGS_STREAM;
+    int otlpLogsQueueCapacity = LauncherConfig.DEFAULT_OTLP_LOGS_QUEUE_CAPACITY;
+    int otlpLogsBatchSize = LauncherConfig.DEFAULT_OTLP_LOGS_BATCH_SIZE;
+    int otlpLogsFlushIntervalMs = LauncherConfig.DEFAULT_OTLP_LOGS_FLUSH_INTERVAL_MS;
+    int otlpLogsMaxRetries = LauncherConfig.DEFAULT_OTLP_LOGS_MAX_RETRIES;
+
     boolean autoUpdateEnabled = true;
     boolean autoUpdateAutoInstall = false;
     String autoUpdateRepo = LauncherConfig.DEFAULT_UPDATE_REPO;
@@ -90,6 +99,14 @@ public final class LauncherConfigBuilder {
         this.otlpConnectTimeoutMs = src.otlpConnectTimeoutMs;
         this.otlpReadTimeoutMs = src.otlpReadTimeoutMs;
         this.otlpMaxBackoffSec = src.otlpMaxBackoffSec;
+        this.observabilityEnabled = src.observabilityEnabled;
+        this.otlpLogsEnabled = src.otlpLogsEnabled;
+        this.otlpLogsEndpoint = src.otlpLogsEndpoint;
+        this.otlpLogsStream = src.otlpLogsStream;
+        this.otlpLogsQueueCapacity = src.otlpLogsQueueCapacity;
+        this.otlpLogsBatchSize = src.otlpLogsBatchSize;
+        this.otlpLogsFlushIntervalMs = src.otlpLogsFlushIntervalMs;
+        this.otlpLogsMaxRetries = src.otlpLogsMaxRetries;
         this.autoUpdateEnabled = src.autoUpdateEnabled;
         this.autoUpdateAutoInstall = src.autoUpdateAutoInstall;
         this.autoUpdateRepo = src.autoUpdateRepo;
@@ -146,6 +163,14 @@ public final class LauncherConfigBuilder {
     public LauncherConfigBuilder otlpConnectTimeoutMs(int v) { this.otlpConnectTimeoutMs = v; return this; }
     public LauncherConfigBuilder otlpReadTimeoutMs(int v) { this.otlpReadTimeoutMs = v; return this; }
     public LauncherConfigBuilder otlpMaxBackoffSec(int v) { this.otlpMaxBackoffSec = v; return this; }
+    public LauncherConfigBuilder observabilityEnabled(boolean v) { this.observabilityEnabled = v; return this; }
+    public LauncherConfigBuilder otlpLogsEnabled(boolean v) { this.otlpLogsEnabled = v; return this; }
+    public LauncherConfigBuilder otlpLogsEndpoint(String v) { this.otlpLogsEndpoint = v; return this; }
+    public LauncherConfigBuilder otlpLogsStream(String v) { this.otlpLogsStream = v; return this; }
+    public LauncherConfigBuilder otlpLogsQueueCapacity(int v) { this.otlpLogsQueueCapacity = v; return this; }
+    public LauncherConfigBuilder otlpLogsBatchSize(int v) { this.otlpLogsBatchSize = v; return this; }
+    public LauncherConfigBuilder otlpLogsFlushIntervalMs(int v) { this.otlpLogsFlushIntervalMs = v; return this; }
+    public LauncherConfigBuilder otlpLogsMaxRetries(int v) { this.otlpLogsMaxRetries = v; return this; }
     public LauncherConfigBuilder autoUpdateEnabled(boolean v) { this.autoUpdateEnabled = v; return this; }
     public LauncherConfigBuilder autoUpdateAutoInstall(boolean v) { this.autoUpdateAutoInstall = v; return this; }
     public LauncherConfigBuilder autoUpdateRepo(String v) { this.autoUpdateRepo = v; return this; }

@@ -22,6 +22,16 @@ def propOrEnv = { String propKey, String envKey, String fallback ->
     return fallback
 }
 
+def propOrEnvBool = { String propKey, String envKey, boolean fallback ->
+    def val = localProps.getProperty(propKey)
+    if (val == null || val.trim().isEmpty()) val = System.getenv(envKey)
+    if (val == null || val.trim().isEmpty()) return fallback
+    def v = val.trim().toLowerCase()
+    if (v == 'true' || v == '1' || v == 'yes' || v == 'on') return true
+    if (v == 'false' || v == '0' || v == 'no' || v == 'off') return false
+    return fallback
+}
+
 def escapeJava = { String value ->
     return value.replace('\\', '\\\\').replace('"', '\\"')
 }
@@ -47,10 +57,29 @@ def buildTimeUtc = {
 }()
 
 def gitSha = resolveGitSha()
+def appVersionName = '2.1.0'
 def defaultOtlpEndpoint = propOrEnv('rj.otlp.endpoint', 'RJ_OTLP_ENDPOINT', '')
 def defaultOtlpHostHeader = propOrEnv('rj.otlp.hostHeader', 'RJ_OTLP_HOST_HEADER', 'observe.home.arpa')
-def defaultOtlpHostName = propOrEnv('rj.otlp.hostName', 'RJ_OTLP_HOST_NAME', 'mibox4')
+def defaultOtlpHostName = propOrEnv('observability.host', 'OBSERVABILITY_HOST',
+        propOrEnv('rj.otlp.hostName', 'RJ_OTLP_HOST_NAME', 'mibox4'))
 def defaultApiPort = propOrEnv('rj.api.port', 'RJ_API_PORT', '8788').toInteger()
+
+def defaultObservabilityEnabled = propOrEnvBool('observability.enabled', 'OBSERVABILITY_ENABLED', false)
+def otlpLogsRaw = propOrEnv('rj.otlp.logsEnabled', 'RJ_OTLP_LOGS_ENABLED', '')
+def defaultOtlpLogsEnabled = otlpLogsRaw.isEmpty()
+        ? defaultObservabilityEnabled
+        : propOrEnvBool('rj.otlp.logsEnabled', 'RJ_OTLP_LOGS_ENABLED', defaultObservabilityEnabled)
+def defaultOtlpLogsEndpoint = propOrEnv('rj.otlp.logsEndpoint', 'OBSERVABILITY_OTLP_ENDPOINT',
+        propOrEnv('rj.otlp.logsEndpointLegacy', 'RJ_OTLP_LOGS_ENDPOINT',
+                'http://observe.home.arpa/api/default/v1/logs'))
+def defaultOtlpLogsStream = propOrEnv('rj.otlp.logsStream', 'OBSERVABILITY_STREAM',
+        propOrEnv('rj.otlp.logsStreamLegacy', 'RJ_OTLP_LOGS_STREAM', 'homelab_logs'))
+def defaultObservabilityService = propOrEnv('observability.service', 'OBSERVABILITY_SERVICE', 'rj-super-launcher')
+def defaultObservabilityEnv = propOrEnv('observability.env', 'OBSERVABILITY_ENV', 'homelab')
+def defaultObservabilityVersion = propOrEnv('observability.version', 'OBSERVABILITY_VERSION', appVersionName)
+def defaultObservabilityGitSha = propOrEnv('observability.gitSha', 'OBSERVABILITY_GIT_SHA', gitSha)
+def defaultObservabilityReleaseDatetime = propOrEnv('observability.releaseDatetime',
+        'OBSERVABILITY_RELEASE_DATETIME', buildTimeUtc)
 
 android {
     namespace 'app.mibox.launcher'
@@ -61,7 +90,7 @@ android {
         minSdk 21
         targetSdk 34
         versionCode 3
-        versionName '2.1.0'
+        versionName appVersionName
 
         buildConfigField 'String', 'GIT_SHA', "\"${escapeJava(gitSha)}\""
         buildConfigField 'String', 'BUILD_TIME_UTC', "\"${escapeJava(buildTimeUtc)}\""
@@ -70,6 +99,15 @@ android {
         buildConfigField 'String', 'DEFAULT_OTLP_HOST_HEADER', "\"${escapeJava(defaultOtlpHostHeader)}\""
         buildConfigField 'String', 'DEFAULT_OTLP_HOST_NAME', "\"${escapeJava(defaultOtlpHostName)}\""
         buildConfigField 'int', 'DEFAULT_API_PORT', "${defaultApiPort}"
+        buildConfigField 'boolean', 'DEFAULT_OBSERVABILITY_ENABLED', "${defaultObservabilityEnabled}"
+        buildConfigField 'boolean', 'DEFAULT_OTLP_LOGS_ENABLED', "${defaultOtlpLogsEnabled}"
+        buildConfigField 'String', 'DEFAULT_OTLP_LOGS_ENDPOINT', "\"${escapeJava(defaultOtlpLogsEndpoint)}\""
+        buildConfigField 'String', 'DEFAULT_OTLP_LOGS_STREAM', "\"${escapeJava(defaultOtlpLogsStream)}\""
+        buildConfigField 'String', 'DEFAULT_OBSERVABILITY_SERVICE', "\"${escapeJava(defaultObservabilityService)}\""
+        buildConfigField 'String', 'DEFAULT_OBSERVABILITY_ENV', "\"${escapeJava(defaultObservabilityEnv)}\""
+        buildConfigField 'String', 'DEFAULT_OBSERVABILITY_VERSION', "\"${escapeJava(defaultObservabilityVersion)}\""
+        buildConfigField 'String', 'DEFAULT_OBSERVABILITY_GIT_SHA', "\"${escapeJava(defaultObservabilityGitSha)}\""
+        buildConfigField 'String', 'DEFAULT_OBSERVABILITY_RELEASE_DATETIME', "\"${escapeJava(defaultObservabilityReleaseDatetime)}\""
     }
 
     buildFeatures {

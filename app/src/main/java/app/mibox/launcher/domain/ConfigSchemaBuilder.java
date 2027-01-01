@@ -45,6 +45,14 @@ final class ConfigSchemaBuilder {
         fields.put("otlpConnectTimeoutMs", intField(c.otlpConnectTimeoutMs, LauncherConfig.DEFAULT_OTLP_CONNECT_TIMEOUT_MS, 1000, 60000, "OTLP HTTP connect timeout in ms"));
         fields.put("otlpReadTimeoutMs", intField(c.otlpReadTimeoutMs, LauncherConfig.DEFAULT_OTLP_READ_TIMEOUT_MS, 2000, 120000, "OTLP HTTP read timeout in ms"));
         fields.put("otlpMaxBackoffSec", intField(c.otlpMaxBackoffSec, LauncherConfig.DEFAULT_OTLP_MAX_BACKOFF_SEC, 30, 3600, "Max exponential backoff delay in seconds on OTLP errors"));
+        fields.put("observabilityEnabled", boolField(c.observabilityEnabled, false, "Master switch for direct OTLP log export (false = no network calls)"));
+        fields.put("otlpLogsEnabled", boolField(c.otlpLogsEnabled, false, "Enable direct OTLP/HTTP JSON log export to OpenObserve"));
+        fields.put("otlpLogsEndpoint", strField(c.otlpLogsEndpoint, LauncherConfig.DEFAULT_OTLP_LOGS_ENDPOINT, "OTLP/HTTP JSON logs endpoint (empty derives from otlpEndpoint or default)"));
+        fields.put("otlpLogsStream", strField(c.otlpLogsStream, LauncherConfig.DEFAULT_OTLP_LOGS_STREAM, "OpenObserve stream-name header for OTLP logs"));
+        fields.put("otlpLogsQueueCapacity", intField(c.otlpLogsQueueCapacity, LauncherConfig.DEFAULT_OTLP_LOGS_QUEUE_CAPACITY, 16, 4096, "Bounded non-blocking log export queue capacity"));
+        fields.put("otlpLogsBatchSize", intField(c.otlpLogsBatchSize, LauncherConfig.DEFAULT_OTLP_LOGS_BATCH_SIZE, 1, 200, "Max log records per OTLP export request"));
+        fields.put("otlpLogsFlushIntervalMs", intField(c.otlpLogsFlushIntervalMs, LauncherConfig.DEFAULT_OTLP_LOGS_FLUSH_INTERVAL_MS, 100, 60000, "Max wait in ms before flushing queued logs"));
+        fields.put("otlpLogsMaxRetries", intField(c.otlpLogsMaxRetries, LauncherConfig.DEFAULT_OTLP_LOGS_MAX_RETRIES, 0, 5, "Retries per failed OTLP log batch before dropping"));
         fields.put("maxAssetUploadBytes", intField(c.maxAssetUploadBytes, LauncherConfig.DEFAULT_MAX_ASSET_UPLOAD_BYTES, 64 * 1024, 32 * 1024 * 1024, "Max wallpaper/GIF/file upload & download size in bytes"));
         fields.put("maxPluginUploadBytes", intField(c.maxPluginUploadBytes, LauncherConfig.DEFAULT_MAX_PLUGIN_UPLOAD_BYTES, 32 * 1024, 8 * 1024 * 1024, "Max .dex/.jar splash plugin size in bytes"));
         fields.put("allowLocalDexPlugins", boolField(c.allowLocalDexPlugins, false, "Opt-in flag to allow uploading & running .dex/.jar SplashPlugin files"));
